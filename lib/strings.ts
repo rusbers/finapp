@@ -112,6 +112,10 @@ export const strings = {
   pasteToastNext: "Click Reconcile when ready",
   expensesPasteNeedsTransactions:
     "Those look like expenses — add the transactions first (file or paste), then paste the expenses.",
+  expensesPasteNeedsStatements:
+    "Those look like expenses — add the PDF statements first, then paste the expenses.",
+  pdfPasteOnlyExpenses:
+    "Only expense rows can be pasted here — to paste transactions, switch to Reconciled CSV / Excel.",
   expensesHeading: "Expense reconciliation",
   expensesSummary: (found: number, total: number, tbc: number) =>
     `${found} of ${total} expenses found in the statement${tbc > 0 ? ` · ${tbc} to confirm` : ""}`,

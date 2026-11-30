@@ -926,7 +926,7 @@ pdfjs-dist`): for the target banks, reading the PDF's text positions (x/y) and
   **`parseTsvRows`**: a `"` is literal unless it opens a cell that either closes with `"`+tab/EOL on the
   same line AND contains a tab, or does not close on the line — a cell spanning lines, told apart from a
   raw leading quote by the COLUMN COUNT (a line already holding as many tab-separated fields as the
-  header is a complete row). In `app/page.tsx` a document-level `paste` listener (import mode only,
+  header is a complete row). In `app/page.tsx` a document-level `paste` listener (import mode; PDF mode expenses-only, see below —
   not while loading; pastes into `input`/`textarea`/`[contenteditable]` and non-tabular text — no tab
   and a single line — are left to the browser) stores `pastedText`, shown as a "Pasted from Excel — N
   rows" chip with ✕ in place of the file row (one source at a time: a paste drops the file, picking a
@@ -936,7 +936,13 @@ pdfjs-dist`): for the target banks, reading the PDF's text positions (x/y) and
   EXPENSES header (Amount + Supplier/Description, not Date/Debit/Credit) → CSV text stored as
   `expensesPasted`, shown as its own chip in the expenses block; anything else goes to `pastedText` as
   before, so pasting expenses never replaces the transactions. Transactions come FIRST: an expenses
-  paste with no transactions source yet is refused (`expensesPasteNeedsTransactions` error). Every
+  paste with no transactions source yet is refused (`expensesPasteNeedsTransactions` error).
+  **Expenses can also be pasted in PDF mode** (same listener, which is active in both modes): there
+  it accepts ONLY an expenses paste, and only once a PDF is attached (`files.length > 0`, the same
+  condition that shows "+ Add expenses"); it then opens the expenses block with the pasted chip. A
+  non-expenses table → `pdfPasteOnlyExpenses` error, an expenses paste before any PDF →
+  `expensesPasteNeedsStatements`; neither changes anything. The PDF run path already sent
+  `readExpensesSource()` to the route, so nothing else changed. Every
   taken paste shows a bottom-centre toast (`pasteToast`): "Pasting…" is set in the paste event and
   PAINTED before the text is parsed (`applyPaste` runs via rAF → setTimeout 0), then "✓ Pasted N
   transaction/expense rows", with "Previous … replaced" when it replaced an earlier source in its

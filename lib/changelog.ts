@@ -17,6 +17,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-11-30",
+    title: "Paste expenses with PDF statements",
+    items: [
+      "Expense rows can now be pasted from Excel (Ctrl+V) in PDF statements mode too, once the PDFs are attached — no need to save them as a file first.",
+    ],
+  },
+  {
     date: "2026-11-28",
     title: "Copy to clipboard",
     items: [

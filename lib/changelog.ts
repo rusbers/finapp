@@ -18,8 +18,9 @@ export type ChangelogEntry = {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-11-30",
-    title: "Simpler expense report",
+    title: "Paste expenses with PDF statements, simpler expense report",
     items: [
+      "Expense rows can now be pasted from Excel (Ctrl+V) in PDF statements mode too, once the PDFs are attached — no need to save them as a file first.",
       "The expense report no longer has a Days column — on screen, in the CSV or in Excel; a date gap worth checking already shows as TBC, with the gap in its reason.",
     ],
   },

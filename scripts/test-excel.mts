@@ -88,7 +88,7 @@ check("summary: ✓ / — / ✗", sum.rows[1][6] === "✓" && sum.rows[2][6] ===
 check("summary: balances are money numbers", obj(sum.rows[1][5])?.value === 130.5 && obj(sum.rows[1][5])?.format === MONEY_FORMAT)
 
 // ---------------------------------------------------------------------------
-// 3. expensesSheet — the SAME rows as the CSV, Days typed as a number.
+// 3. expensesSheet — the SAME rows as the CSV, all text, no Days column.
 // ---------------------------------------------------------------------------
 const rawHeader = ["Supplier", "Description", "Category", "Date", "Amount", "VAT", "Link"]
 const report: ExpenseReport = {
@@ -108,17 +108,17 @@ const report: ExpenseReport = {
 }
 const ex = expensesSheet(report)
 const { header: exHeader, rows: exRows } = expensesReportRows(report)
-check("expenses: header = CSV header (original columns + 8 appended)", ex.rows[0].map(text).join("|") === exHeader.join("|") && exHeader.length === rawHeader.length + 8)
+check("expenses: header = CSV header (original columns + 7 appended)", ex.rows[0].map(text).join("|") === exHeader.join("|") && exHeader.length === rawHeader.length + 7 && !exHeader.includes("Days"))
 check("expenses: original cells verbatim as text", ex.rows[1].slice(0, 7).join("|") === "Screwfix|Drill|Tools|01/03/2024|99.99|23%|https://x/1")
-check("expenses: Days is a number", ex.rows[1][exHeader.length - 2] === 2)
 check("expenses: Source appended", ex.rows[1][exHeader.length - 1] === "boi.pdf, page 3")
-check("expenses: short row padded, not-found Days blank", ex.rows[2][6] === "" && ex.rows[2][exHeader.length - 2] === "" && ex.rows[2][7] === "not found" && ex.rows[2][8] === "")
+check("expenses: short row padded, not-found Source blank", ex.rows[2][6] === "" && ex.rows[2][exHeader.length - 1] === "" && ex.rows[2][7] === "not found" && ex.rows[2][8] === "")
 check("expenses: TBC FALSE for a certain match", ex.rows[1][8] === "FALSE")
-check("expenses: every sheet row equals the CSV row (Days aside)", ex.rows.slice(1).every((r, i) => r.map((c) => String(c ?? "")).join("|") === exRows[i].join("|")))
+check("expenses: every sheet row equals the CSV row", ex.rows.slice(1).every((r, i) => r.map((c) => String(c ?? "")).join("|") === exRows[i].join("|")))
 check("expensesReportToCsv still = header + rows joined", expensesReportToCsv(report).split("\n").length === 3 && expensesReportToCsv(report).startsWith("Supplier,Description,Category,Date,Amount,VAT,Link,Found,"))
 
 // 3b. A previous report fed back in: its report columns are OVERWRITTEN, never duplicated
-//     ("Found2"), and an Excel-renamed duplicate ("Days2") is dropped.
+//     ("Found2"), an Excel-renamed duplicate is dropped, and a retired "Days" column
+//     from an older report is dropped too.
 {
   const firstCsv = expensesReportToCsv(report)
   const reread = parseExpensesCsv(firstCsv)
@@ -129,7 +129,7 @@ check("expensesReportToCsv still = header + rows joined", expensesReportToCsv(re
   }
   const { header: h2, rows: r2, reportIndex: ix2 } = expensesReportRows(rerun)
   check("re-run: header identical to the first report (no Found2 …)", h2.join("|") === exHeader.join("|"))
-  check("re-run: report values overwritten in place", r2[0][ix2.Found] === "not found" && r2[0][ix2["Matched account"]] === "" && r2[0][ix2.Days] === "")
+  check("re-run: report values overwritten in place", r2[0][ix2.Found] === "not found" && r2[0][ix2["Matched account"]] === "")
   check("re-run: original cells kept", r2[0].slice(0, 7).join("|") === "Screwfix|Drill|Tools|01/03/2024|99.99|23%|https://x/1")
 
   // Excel table duplicates ("Found2", "Days 2") plus lower-case report names.
@@ -140,12 +140,12 @@ check("expensesReportToCsv still = header + rows joined", expensesReportToCsv(re
     total: 1, foundCount: 1, tbcCount: 0,
     matches: [{ expense: dupExp[0], found: true, matchedAccount: "AIB", matchedDate: "2024-03-06", matchedDescription: "TESCO", matchedDayGap: 1, tbc: false, tbcReasons: [] }],
   })
-  check("dups: one Found and one Days, Excel copies dropped", h3.filter((h) => h === "Found").length === 1 && h3.filter((h) => h === "Days").length === 1 && !h3.includes("Found2") && !h3.includes("Days 2"))
-  check("dups: report columns keep their place, others appended", h3.slice(0, 6).join("|") === "Supplier|Date|Amount|Found|Days|Note" && h3.length === 6 + 6)
-  check("dups: fresh values in the reused columns", r3[0][ix3.Found] === "found" && r3[0][ix3.Days] === "1" && r3[0][ix3["Matched account"]] === "AIB")
-  check("dups: a non-report column survives", r3[0][5] === "keep me")
+  check("dups: one Found, Excel copy dropped, retired Days (+ copy) dropped", h3.filter((h) => h === "Found").length === 1 && !h3.includes("Found2") && !h3.some((h) => /^days/i.test(h)))
+  check("dups: report columns keep their place, others appended", h3.slice(0, 5).join("|") === "Supplier|Date|Amount|Found|Note" && h3.length === 5 + 6)
+  check("dups: fresh values in the reused columns", r3[0][ix3.Found] === "found" && r3[0][ix3["Matched account"]] === "AIB")
+  check("dups: a non-report column survives", r3[0][4] === "keep me")
   const exDup = expensesSheet({ total: 1, foundCount: 1, tbcCount: 0, matches: [{ expense: dupExp[0], found: true, matchedDayGap: 1, tbc: false, tbcReasons: [] }] })
-  check("dups: Excel Days is a number at the reused column", exDup.rows[1][ix3.Days] === 1)
+  check("dups: Excel sheet has no Days column", !exDup.rows[0].map(text).some((h) => /^days/i.test(h)))
 }
 
 // 3c. Money format: 2 decimals, NO thousands separator (10000.00, not 10,000.00).

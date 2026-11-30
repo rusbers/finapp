@@ -855,29 +855,29 @@ pdfjs-dist`): for the target banks, reading the PDF's text positions (x/y) and
   uploader (a plain link-button, same as "+ Add another bank statement" — the "New" badge and
   info tooltip it once carried were removed). The **Expense
   reconciliation** result section shows a summary "X of Y found" + a
-  per-expense table (**Supplier · Category · Date · Amount · Found · Matched · Days · Bank
+  per-expense table (**Supplier · Category · Date · Amount · Found · TBC · Matched · Bank
   description** — the expense's OWN Description is dropped; **Matched shows the account/label
-  FIRST, then the date**). **Days** and **Bank description** exist to make a match reviewable
-  WITHOUT opening the PDF: the table used to show only *that* something matched, so a coincidental
-  same-amount debit at a different merchant was invisible. Days is signed and rendered with an
-  explicit `+` on positives (`+2` = the bank posted two days after the invoice, the normal card
-  lag); its header carries a native `title` hint — NOT the `.info-tip` bubble, which the cell's
-  `overflow: hidden` would clip. The table is
+  FIRST, then the date**). **Bank description** exists to make a match reviewable WITHOUT opening
+  the PDF: the table used to show only *that* something matched, so a coincidental same-amount
+  debit at a different merchant was invisible. **There is NO Days column on screen** (user decision
+  2026-11-30): a date gap worth attention already surfaces as TBC (reason on hover, e.g. "bank
+  posted 5 days after the receipt"). The signed `matchedDayGap` still exists on the match (TBC uses
+  it) but is shown NOWHERE — not on screen, not in the CSV, not in Excel. The table is
   `table-layout: fixed` with proportional column widths, so long Supplier/Category/Bank-description
   values **truncate with an ellipsis** (full text on the cell's `title`, hover) instead of wrapping.
   The matched debit's **Source (file + page) is NOT shown on screen** — it lives only in the CSV
   export. **CSV export (`expensesReportToCsv`) reproduces the ORIGINAL `expenses.csv` verbatim**
   — every source column in its own order, incl. all VAT columns and the link column under its
   OWN original name — and appends **Found · TBC · TBC reason · Matched account · Matched date · Matched description ·
-  Days · Source**. **TBC ("to be confirmed")** flags a FOUND match worth a second look — the bank
+  Source** (no Days column — see above; a stale "Days" column in a previous report fed back in is
+  dropped, `RETIRED_COLUMNS`). **TBC ("to be confirmed")** flags a FOUND match worth a second look — the bank
   posted before the receipt, more than `TBC_MAX_LAG_DAYS` (3) after it, or several debits passed all
   rules and the closest was picked (`tbcReasonsFor` in expenses.ts; calibrated: 216/220 real matches
   post 0–3 days later → 4 flagged). TRUE/FALSE for found rows, empty for not-found; the reason is
   plain words. On screen: a TBC column ("Yes", reason on hover) and the summary adds "· N to
   confirm" (the verdict is ✓ only when all found AND none TBC). Name strength and alias matches are
   deliberately NOT flagged (account and date stay SEPARATE columns in the export, for spreadsheet use; the
-  single "Matched" cell is UI-only, and **Days is written as a plain signed integer** — no `+`
-  prefix, ASCII hyphen — so a spreadsheet reads it as a number). Nothing in the source is mutated. To do this,
+  single "Matched" cell is UI-only). Nothing in the source is mutated. To do this,
   `parseExpensesCsv` stores each row's original cells on `Expense.raw` and the original header on
   `Expense.rawHeader`, which travel to the client in the report; the export re-quotes cells via
   `csvCell` (so unnecessary quotes may drop, but values/columns are identical). **Optional "Link"
@@ -1042,12 +1042,12 @@ pdfjs-dist`): for the target banks, reading the PDF's text positions (x/y) and
   exactly (Account only when rows carry `accountLabel`, `#`, Date … Source) so the two
   exports never disagree; the Expenses sheet is built from the SAME rows as the CSV
   (`expensesReportRows` in `expenses.ts`, now the single source for `expensesReportToCsv`),
-  original columns verbatim as text, only `Days` typed as a number. **Report columns are
+  everything as text (identical to the CSV). **Report columns are
   never duplicated**: when the expenses source already has a column named like a report
   column (a previous report pasted or loaded back; trimmed, case-insensitive) it is
-  overwritten in place, and an Excel-table copy of one (`Found2`, `Days 2`, base also
+  overwritten in place, and an Excel-table copy of one (`Found2`, `Source 2`, base also
   present) is dropped. `expensesReportRows` returns `reportIndex` (each report column's
-  position), which the Excel sheet uses for the `Days` typing and the widths. Sheet names go through
+  position), which the Excel sheet uses for the column widths. Sheet names go through
   `sheetName` (Excel rules: no `[]:*?/\`, ≤31 chars, unique). Categories are the EDITED ones,
   as in the CSV. Library: `write-excel-file` (~100 KB, dep `fflate`, ships types) loaded by
   dynamic `import()` on the first click; the core module never imports it — it only emits

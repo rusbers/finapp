@@ -506,17 +506,16 @@ function tbcReasonsFor(gap: number | undefined, candidateCount: number, latePaye
 
 /**
  * Export the ORIGINAL expenses.csv verbatim (every column, incl. VAT and the link column
- * under its own original name) with eight columns appended: Found, TBC (TRUE/FALSE for a
+ * under its own original name) with seven columns appended: Found, TBC (TRUE/FALSE for a
  * found match, empty when not found), TBC reason, Matched account, Matched date, Matched
- * description (the bank line it matched), Days (signed gap to the posting), Source (file +
- * page of the matched debit). The source rows/columns are never mutated, except that a
+ * description (the bank line it matched), Source (file + page of the matched debit). The source rows/columns are never mutated, except that a
  * source column already named like a report column (a previous report fed back in) is
  * overwritten in place rather than duplicated (see `expensesReportRows`). (The single
  * "Matched" cell is a UI-only presentation; the
  * export keeps account and date as separate columns for spreadsheet use.)
  *
- * "Days" is written as a PLAIN signed integer (1, 0, -4) — no "+" prefix, ASCII hyphen — so a
- * spreadsheet reads the cell as a number. The UI's "+1" is presentation only.
+ * There is deliberately NO "Days" column (user decision 2026-11-30): a date gap worth a look
+ * is already flagged by TBC, whose reason states the gap in words.
  */
 export function expensesReportToCsv(report: ExpenseReport): string {
   const { header, rows } = expensesReportRows(report)
@@ -536,10 +535,14 @@ export const REPORT_COLUMNS = [
   "Matched account",
   "Matched date",
   "Matched description",
-  "Days",
   "Source",
 ] as const
 export type ReportColumn = (typeof REPORT_COLUMNS)[number]
+
+/** Columns earlier versions of the report appended and which are no longer produced. A
+ * previous report fed back in would otherwise carry them along verbatim with stale values,
+ * so they are dropped (with any Excel-numbered copy, "Days2"). */
+const RETIRED_COLUMNS = ["days"]
 
 /**
  * `reportIndex` gives each report column's position in `header`, for the Excel typing.
@@ -547,7 +550,7 @@ export type ReportColumn = (typeof REPORT_COLUMNS)[number]
  * Re-running a PREVIOUS report: the source file may already carry the report columns
  * (e.g. the user pasted back an exported report). A source column whose name equals a
  * report column (trimmed, case-insensitive) is OVERWRITTEN in place with the fresh value,
- * never duplicated. A report-column name with a number on the end ("Found2", "Days 3"),
+ * never duplicated. A report-column name with a number on the end ("Found2", "Source 3"),
  * which Excel tables give a duplicate header, is dropped when the base name is also
  * present, so an earlier duplicate is cleaned up too. Any other column stays verbatim.
  */
@@ -565,13 +568,14 @@ export function expensesReportRows(report: ExpenseReport): {
     const m = /^(.*?)\s*\d+$/.exec(norm(h))
     return !!m && reportByName.has(m[1]) && present.has(m[1])
   }
+  const isRetired = (h: string) => RETIRED_COLUMNS.includes(norm(h).replace(/\s*\d+$/, ""))
 
   // Source columns kept (in order); a report-named one is reused for that report column.
   const kept: number[] = []
   const reportIndex = {} as Record<ReportColumn, number>
   const header: string[] = []
   originalHeader.forEach((h, i) => {
-    if (isStaleCopy(h)) return
+    if (isStaleCopy(h) || isRetired(h)) return
     const rc = reportByName.get(norm(h))
     if (rc && reportIndex[rc] !== undefined) return // the same report column twice: keep the first
     if (rc) reportIndex[rc] = header.length
@@ -597,7 +601,6 @@ export function expensesReportRows(report: ExpenseReport): {
       "Matched account": m.matchedAccount ?? "",
       "Matched date": m.matchedDate ?? "",
       "Matched description": m.matchedDescription ?? "",
-      Days: m.matchedDayGap != null ? String(m.matchedDayGap) : "",
       Source: source,
     }
     // A short source row reads as blank cells, so every column stays aligned.

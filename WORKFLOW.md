@@ -535,22 +535,22 @@ spent on matched rows. Added to every branch's response as `expenses`; entries c
 rows (that would add a spurious "Account" column to the per-account CSV). UI: an "+ Add
 expenses" button (green "New" badge, dropped after first open; `.info-tip` tooltip) reveals the
 CSV uploader; the report table is Supplier · Category · Date ·
-Amount · Found · Matched · Days · Bank description (no expense Description; Matched = account/label
-first, then date). **Days + Bank description make a match reviewable without opening the PDF** —
-before them the table showed only *that* a match happened, so a coincidental same-amount debit at
+Amount · Found · TBC · Matched · Bank description (no expense Description; Matched = account/label
+first, then date). **Bank description makes a match reviewable without opening the PDF** —
+before it the table showed only *that* a match happened, so a coincidental same-amount debit at
 another merchant was invisible. `matchedDayGap` is SIGNED (statement date − expense date) from the
 private `dayOffset`; `daysBetween` stays ABSOLUTE because `pickBest` needs a distance while the
-report needs a direction. The UI prints `+2` / `0` / `-4`; the Days header's hint is a native
-`title`, not `.info-tip` (the cell's `overflow: hidden` would clip an absolute bubble).
+report needs a direction. The day gap is NOT shown on screen (user decision 2026-11-30 — a gap
+worth attention already shows as TBC, reason in words); it is NOT in the CSV/Excel export either
+(a "Days" column in a previous report fed back in is dropped — `RETIRED_COLUMNS`).
 It's `table-layout: fixed`, so long Supplier/Category/Bank-description cells truncate with an
 ellipsis (full text on hover-`title`); the matched Source (file + page) is CSV-export-only, not
 shown on screen.
 **CSV export (`expensesReportToCsv`) reproduces the original expenses.csv verbatim** (all columns
 incl. VAT + the link column under its own name) and appends Found · TBC · TBC reason · Matched account · Matched date ·
-Matched description · Days · Source (TBC = a found match to double-check: bank posted before the receipt,
+Matched description · Source (TBC = a found match to double-check: bank posted before the receipt,
 >3 days after it, or several possible debits — see `tbcReasonsFor`) — account/date stay separate columns in the export (the single
-"Matched" cell is UI-only) and Days is a plain signed integer (no `+`, ASCII hyphen) so a spreadsheet
-reads it as a number;
+"Matched" cell is UI-only);
 nothing in the source is mutated (`Expense.raw`/`Expense.rawHeader` carry the original cells/header
 to the client). An optional **"Links"** column (short UI header) appears ON SCREEN only when the
 CSV has usable links: `parseExpensesCsv` reads a header containing "link"/"url" (substring) into

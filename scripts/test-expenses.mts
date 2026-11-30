@@ -152,16 +152,13 @@ check("parse: no link column -> link undefined", parsed[0].link === undefined)
   const head = csv.split("\n")[0]
   check("export: preserves original VAT column", head.includes("VAT Total"))
   check(
-    "export: appends Found + TBC + TBC reason + Matched account/date/description + Days + Source",
-    head.endsWith("Found,TBC,TBC reason,Matched account,Matched date,Matched description,Days,Source"),
+    "export: appends Found + TBC + TBC reason + Matched account/date/description + Source (no Days)",
+    head.endsWith("Found,TBC,TBC reason,Matched account,Matched date,Matched description,Source") && !head.includes("Days"),
   )
   check("export: a certain match has TBC FALSE, not-found has it empty", csv.includes(",found,FALSE,,") && csv.includes(",not found,,,"))
   check("export: preserves a VAT value in a data row", csv.includes(",5.62,") && csv.includes(",10.38,"))
   check("export: found/not found rows", csv.includes(",found,") && csv.includes(",not found,"))
   check("export: carries the matched bank description", csv.includes("POS CIRCLE K CLONTARF"))
-  // A PLAIN signed integer (no "+" prefix) so a spreadsheet reads the cell as a number —
-  // the "+1" form is UI-only. This match is same-day, so the cell is "0".
-  check("export: Days is a plain number", csv.includes("POS CIRCLE K CLONTARF,0,"))
 }
 // Export: the link column keeps its ORIGINAL name + value (only Found/Matched/Source are added).
 {
@@ -174,7 +171,7 @@ check("parse: no link column -> link undefined", parsed[0].link === undefined)
   check(
     "export: link column keeps its original name",
     head ===
-      "Supplier,Amount,Receipt URL,Found,TBC,TBC reason,Matched account,Matched date,Matched description,Days,Source",
+      "Supplier,Amount,Receipt URL,Found,TBC,TBC reason,Matched account,Matched date,Matched description,Source",
   )
   check("export: original link URL preserved", csv.includes("https://receipts.example/1"))
 }

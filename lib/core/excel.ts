@@ -176,7 +176,7 @@ export function expensesSheet(report: ExpenseReport, name = "Expenses"): XlsxShe
   const reportCols = new Set<number>(Object.values(reportIndex))
   const wide = new Set(["TBC reason", "Matched description", "Source"])
   const columns = header.map((h, i) => ({
-    width: !reportCols.has(i) ? 18 : wide.has(h) ? 30 : h === "TBC" ? 8 : 12,
+    width: !reportCols.has(i) ? 18 : wide.has(h) ? 30 : h === "TBC" ? 8 : h === "Matched amount" ? 14 : 12,
   }))
   return { name, rows: [header.map(bold), ...rows], columns, stickyRowsCount: 1 }
 }

@@ -622,9 +622,9 @@ function tbcReasonsFor(gap: number | undefined, candidateCount: number, latePaye
 
 /**
  * Export the ORIGINAL expenses.csv verbatim (every column, incl. VAT and the link column
- * under its own original name) with seven columns appended: Found, TBC (TRUE/FALSE for a
+ * under its own original name) with eight columns appended: Found, TBC (TRUE/FALSE for a
  * found match, empty when not found), TBC reason, Matched account, Matched date, Matched
- * description (the bank line it matched), Source (file + page of the matched debit). The source rows/columns are never mutated, except that a
+ * description (the bank line it matched), Matched amount (the debit's amount), Source (file + page of the matched debit). The source rows/columns are never mutated, except that a
  * source column already named like a report column (a previous report fed back in) is
  * overwritten in place rather than duplicated (see `expensesReportRows`). (The single
  * "Matched" cell is a UI-only presentation; the
@@ -651,6 +651,7 @@ export const REPORT_COLUMNS = [
   "Matched account",
   "Matched date",
   "Matched description",
+  "Matched amount",
   "Source",
 ] as const
 export type ReportColumn = (typeof REPORT_COLUMNS)[number]
@@ -717,6 +718,8 @@ export function expensesReportRows(report: ExpenseReport): {
       "Matched account": m.matchedAccount ?? "",
       "Matched date": m.matchedDate ?? "",
       "Matched description": m.matchedDescription ?? "",
+      // The debit actually matched — differs from the expense on a rounding / partial match.
+      "Matched amount": m.found && m.matchedAmount != null ? m.matchedAmount.toFixed(2) : "",
       Source: source,
     }
     // A short source row reads as blank cells, so every column stays aligned.

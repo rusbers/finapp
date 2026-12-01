@@ -108,7 +108,7 @@ const report: ExpenseReport = {
 }
 const ex = expensesSheet(report)
 const { header: exHeader, rows: exRows } = expensesReportRows(report)
-check("expenses: header = CSV header (original columns + 7 appended)", ex.rows[0].map(text).join("|") === exHeader.join("|") && exHeader.length === rawHeader.length + 7 && !exHeader.includes("Days"))
+check("expenses: header = CSV header (original columns + 8 appended)", ex.rows[0].map(text).join("|") === exHeader.join("|") && exHeader.length === rawHeader.length + 8 && !exHeader.includes("Days"))
 check("expenses: original cells verbatim as text", ex.rows[1].slice(0, 7).join("|") === "Screwfix|Drill|Tools|01/03/2024|99.99|23%|https://x/1")
 check("expenses: Source appended", ex.rows[1][exHeader.length - 1] === "boi.pdf, page 3")
 check("expenses: short row padded, not-found Source blank", ex.rows[2][6] === "" && ex.rows[2][exHeader.length - 1] === "" && ex.rows[2][7] === "not found" && ex.rows[2][8] === "")
@@ -141,7 +141,7 @@ check("expensesReportToCsv still = header + rows joined", expensesReportToCsv(re
     matches: [{ expense: dupExp[0], found: true, matchedAccount: "AIB", matchedDate: "2024-03-06", matchedDescription: "TESCO", matchedDayGap: 1, tbc: false, tbcReasons: [] }],
   })
   check("dups: one Found, Excel copy dropped, retired Days (+ copy) dropped", h3.filter((h) => h === "Found").length === 1 && !h3.includes("Found2") && !h3.some((h) => /^days/i.test(h)))
-  check("dups: report columns keep their place, others appended", h3.slice(0, 5).join("|") === "Supplier|Date|Amount|Found|Note" && h3.length === 5 + 6)
+  check("dups: report columns keep their place, others appended", h3.slice(0, 5).join("|") === "Supplier|Date|Amount|Found|Note" && h3.length === 5 + 7)
   check("dups: fresh values in the reused columns", r3[0][ix3.Found] === "found" && r3[0][ix3["Matched account"]] === "AIB")
   check("dups: a non-report column survives", r3[0][4] === "keep me")
   const exDup = expensesSheet({ total: 1, foundCount: 1, tbcCount: 0, matches: [{ expense: dupExp[0], found: true, matchedDayGap: 1, tbc: false, tbcReasons: [] }] })

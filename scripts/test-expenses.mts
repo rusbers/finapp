@@ -223,7 +223,11 @@ check("parse: no link column -> link undefined", parsed[0].link === undefined)
   check("rounding: flagged TBC with both amounts", r.matches[0].tbc === true && r.matches[0].tbcReasons?.[0] === "rounding: bank charged 40.00, receipt 39.98")
   check("rounding: debit tagged 'Expenses TBC'", up[0].tx.category === EXPENSE_TBC_CATEGORY)
   check("rounding: -5 cents still matches", matchExpenses([exp("40.00")], [entry(39.95)]).matches[0].found)
-  check("rounding: 6 cents off is not found", !matchExpenses([exp("40.00")], [entry(40.06)]).matches[0].found)
+  check("rounding: 6 cents LESS is not found", !matchExpenses([exp("40.00")], [entry(39.94)]).matches[0].found)
+  check(
+    "rounding: 6 cents MORE is a partial receipt, not rounding",
+    matchExpenses([exp("40.00")], [entry(40.06)]).matches[0].tbcReasons?.[0]?.startsWith("partial receipt:") === true,
+  )
   const both = matchExpenses([exp("40.00")], [entry(40.01), entry(40)])
   check("rounding: exact debit preferred over a 1c-off one", both.matches[0].matchedAmount === 40 && both.matches[0].tbc === false)
   // Expense A (39.98) comes first; expense B (40.00) is the exact match of the only 40.00
@@ -235,6 +239,35 @@ check("parse: no link column -> link undefined", parsed[0].link === undefined)
   check("rounding: still requires the date window", !matchExpenses([exp("39.98")], [entry(40, "2025-06-30")]).matches[0].found)
   const late = matchExpenses([exp("39.98")], [entry(40, "2025-06-15")])
   check("rounding: other TBC reasons still appended", late.matches[0].tbcReasons?.length === 2 && late.matches[0].tbcReasons?.[1] === "bank posted 5 days after the receipt")
+}
+// Partial receipts: the admin removed personal items from the receipt (diesel 100.00, 20.00
+// cigarettes stripped → expense 80.00); the bank still shows 100.00. Found, always TBC — but
+// only when the expense is SMALLER than the debit.
+{
+  const exp = (amount: string, supplier = "Circle K", date = "2025-06-10") =>
+    parseExpensesCsv(`"Supplier","Category","Date","Amount"\n"${supplier}","Fuel","${date}","${amount}"`)[0]
+  const entry = (amount: number, date = "2025-06-10", desc = "POS CIRCLE K NAAS"): MatchEntry => ({ tx: tx(date, amount, desc) })
+  const up = [entry(100)]
+  const r = matchExpenses([exp("80.00")], up)
+  check("partial: 80 expense matches a 100 debit", r.matches[0].found && r.matches[0].matchedAmount === 100)
+  check(
+    "partial: TBC with both amounts + the unclaimed part",
+    r.matches[0].tbc === true && r.matches[0].tbcReasons?.[0] === "partial receipt: bank charged 100.00, expense 80.00 (20.00 not claimed)",
+  )
+  check("partial: debit tagged 'Expenses TBC'", up[0].tx.category === EXPENSE_TBC_CATEGORY)
+  check("partial: expense LARGER than the debit is not found", !matchExpenses([exp("120.00")], [entry(100)]).matches[0].found)
+  check("partial: still requires the supplier name", !matchExpenses([exp("80.00")], [entry(100, "2025-06-10", "POS TESCO")]).matches[0].found)
+  check("partial: still requires the date window", !matchExpenses([exp("80.00")], [entry(100, "2025-06-18")]).matches[0].found)
+  check("partial: ±7 days still accepted", matchExpenses([exp("80.00")], [entry(100, "2025-06-17")]).matches[0].found)
+  const exactWins = matchExpenses([exp("80.00")], [entry(100), entry(80, "2025-06-12")])
+  check("partial: an exact debit is preferred", exactWins.matches[0].matchedAmount === 80 && exactWins.matches[0].tbc === false)
+  check("partial: a rounding debit is preferred", matchExpenses([exp("80.00")], [entry(100), entry(80.02)]).matches[0].matchedAmount === 80.02)
+  // Expense A (80) comes first; expense B (100) is the exact match of the only 100 debit.
+  const steal = matchExpenses([exp("80.00"), exp("100.00")], [entry(100)])
+  check("partial: never steals a later expense's exact match", steal.matches[1].found && steal.matches[1].tbc === false && !steal.matches[0].found)
+  const closest = matchExpenses([exp("80.00")], [entry(95, "2025-06-15"), entry(100)])
+  check("partial: closest DATE picked, not closest amount", closest.matches[0].matchedAmount === 100)
+  check("partial: several candidates noted", closest.matches[0].tbcReasons?.[1] === "2 possible debits — closest date picked")
 }
 
 // --- Fuzzy supplier-name matcher + NAME-REQUIRED matching -----------------
@@ -327,14 +360,17 @@ check("name: but the real brand still matches", nameMatches("Screwfix Ireland Lt
   const r = matchExpenses([exp], [{ tx: tx("2025-06-10", 50.0, "Transfer to JOHN SMITH") }])
   check("match: exact amount but NO name -> not found", r.matches[0].found === false)
 }
-// Name present but the amount differs -> NOT found (amount must be exact).
+// Name present but the amount differs: an expense LARGER than the debit -> NOT found; a
+// SMALLER one is a partial receipt (personal items stripped) -> found, TBC.
 {
   const [exp] = parseExpensesCsv(
     `"Supplier","Description","Category","Date","Amount"
 "Screwfix","tools","X","2025-06-10","50.00"`,
   )
-  const r = matchExpenses([exp], [{ tx: tx("2025-06-11", 52.0, "POS SCREWFIX IE") }])
-  check("match: name present but amount differs -> not found", r.matches[0].found === false)
+  const r = matchExpenses([exp], [{ tx: tx("2025-06-11", 48.0, "POS SCREWFIX IE") }])
+  check("match: name present, expense larger than debit -> not found", r.matches[0].found === false)
+  const p = matchExpenses([exp], [{ tx: tx("2025-06-11", 52.0, "POS SCREWFIX IE") }])
+  check("match: name present, expense smaller than debit -> found TBC", p.matches[0].found && p.matches[0].tbc === true)
 }
 // Exact amount + name but OUTSIDE the ±7-day window -> NOT found.
 {

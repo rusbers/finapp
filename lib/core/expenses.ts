@@ -31,6 +31,13 @@ export const TBC_MAX_LAG_DAYS = 3
  * exact match always wins — and such a match is always TBC ("rounding: …"). */
 export const ROUNDING_TOLERANCE_CENTS = 5
 
+/* PARTIAL RECEIPTS: the expense tool's admins sometimes LOWER an expense's gross to strip
+ * personal items (diesel receipt 100.00, 20.00 of cigarettes removed → expense 80.00), while
+ * the bank still shows the full 100.00. In a THIRD pass, an expense still not found may match
+ * a debit LARGER than it (beyond the rounding band; no upper limit — user decision) with the
+ * same supplier-name + date-window rules. Always TBC ("partial receipt: …"). Never the other
+ * way round: an expense LARGER than the debit is not a stripped receipt and stays not found. */
+
 /** Marker category stamped on a debit matched to an expense. Deliberately NOT a member of
  * `CATEGORIES` (categorization.ts) — it marks provenance, not a kind of spending. Exported
  * because the route filters on it too (matched rows are excluded from the AI categorization
@@ -391,20 +398,27 @@ export function supplierMatches(
 
 /** Of several in-window candidates, prefer the smallest amount difference (only differs on
  * the rounding pass), then one whose description contains the supplier, then the closest
- * date, then a deterministic order. */
-function pickBest(expense: Expense, candidates: MatchEntry[]): MatchEntry {
+ * date, then a deterministic order. With `preferDate` (the partial-receipt pass) the closest
+ * date comes FIRST: there the amount difference is the stripped personal part, unknown in
+ * advance, so a smaller gap is no evidence — the receipt's own day is. */
+function pickBest(expense: Expense, candidates: MatchEntry[], preferDate = false): MatchEntry {
   const tokens = supplierTokens(expense.supplier)
   const supplierMiss = (e: MatchEntry) => {
     const desc = (e.tx.description || "").toLowerCase()
     return tokens.some((w) => desc.includes(w)) ? 0 : 1
   }
   const centsOff = (e: MatchEntry) => Math.abs(toCents(e.tx.debit ?? 0) - expense.amountCents)
+  const dateOff = (e: MatchEntry) => daysBetween(expense.date, e.tx.date)
   return [...candidates].sort((x, y) => {
+    if (preferDate) {
+      const dd = dateOff(x) - dateOff(y)
+      if (dd !== 0) return dd
+    }
     const co = centsOff(x) - centsOff(y)
     if (co !== 0) return co
     const sm = supplierMiss(x) - supplierMiss(y)
     if (sm !== 0) return sm
-    const dd = daysBetween(expense.date, x.tx.date) - daysBetween(expense.date, y.tx.date)
+    const dd = dateOff(x) - dateOff(y)
     if (dd !== 0) return dd
     return (
       (x.tx.date ?? "").localeCompare(y.tx.date ?? "") ||
@@ -416,7 +430,8 @@ function pickBest(expense: Expense, candidates: MatchEntry[]): MatchEntry {
 /**
  * Match each expense to a statement debit. A match requires ALL THREE: the **exact**
  * cent amount (or, in a second pass for expenses still not found, within
- * ±`ROUNDING_TOLERANCE_CENTS` — always TBC "rounding"), the **supplier name** present in the bank description (fuzzy `nameMatches`,
+ * ±`ROUNDING_TOLERANCE_CENTS` — always TBC "rounding"; in a third pass, a debit LARGER than
+ * the expense — a receipt whose personal part was removed — always TBC "partial receipt"), the **supplier name** present in the bank description (fuzzy `nameMatches`,
  * or a developer-listed alias — `supplierMatches` / `supplier-aliases.ts`),
  * and a date **within ±windowDays** (default ±7). One-to-one; MUTATES the matched
  * transaction's `category` to `EXPENSE_CATEGORY` (or `EXPENSE_TBC_CATEGORY` when the match is
@@ -452,8 +467,8 @@ export function matchExpenses(
   const matches: ExpenseMatch[] = expenses.map((expense) => ({ expense, found: false }))
 
   // Try to match matches[i] against the debits at the given cent amounts. Same rules on
-  // both passes: unused, in the date window, supplier name confirmed.
-  const tryMatch = (i: number, centsList: number[], rounding: boolean) => {
+  // every pass: unused, in the date window, supplier name confirmed.
+  const tryMatch = (i: number, centsList: number[], kind: "exact" | "rounding" | "partial") => {
     const expense = matches[i].expense
     // A late-paying supplier (supplier-payment-terms.ts) may be charged up to
     // `maxDaysAfter` days after the receipt; the BEFORE side never widens.
@@ -468,14 +483,17 @@ export function matchExpenses(
           supplierMatches(expense.supplier, e.tx.description, aliases),
       )
     if (candidates.length === 0) return
-    const best = pickBest(expense, candidates)
+    const best = pickBest(expense, candidates, kind === "partial")
     used.add(best)
     const gap = dayOffset(expense.date, best.tx.date)
     const bankCents = toCents(best.tx.debit ?? 0)
     const tbcReasons = tbcReasonsFor(gap, candidates.length, !!term)
-    if (rounding)
+    const money = (c: number) => (c / 100).toFixed(2)
+    if (kind === "rounding")
+      tbcReasons.unshift(`rounding: bank charged ${money(bankCents)}, receipt ${money(expense.amountCents)}`)
+    if (kind === "partial")
       tbcReasons.unshift(
-        `rounding: bank charged ${(bankCents / 100).toFixed(2)}, receipt ${(expense.amountCents / 100).toFixed(2)}`,
+        `partial receipt: bank charged ${money(bankCents)}, expense ${money(expense.amountCents)} (${money(bankCents - expense.amountCents)} not claimed)`,
       )
     if (!best.tx.category) {
       best.tx.category = tbcReasons.length > 0 ? EXPENSE_TBC_CATEGORY : EXPENSE_CATEGORY
@@ -500,13 +518,22 @@ export function matchExpenses(
   // ±ROUNDING_TOLERANCE_CENTS — a merchant that rounded the charge. Two passes so a rounding
   // match of an EARLIER expense can never take the debit that is a LATER expense's exact match.
   matches.forEach((m, i) => {
-    if (m.expense.amountCents > 0) tryMatch(i, [m.expense.amountCents], false)
+    if (m.expense.amountCents > 0) tryMatch(i, [m.expense.amountCents], "exact")
   })
   matches.forEach((m, i) => {
     if (m.found || m.expense.amountCents <= 0) return
     const near: number[] = []
     for (let d = 1; d <= ROUNDING_TOLERANCE_CENTS; d++) near.push(m.expense.amountCents - d, m.expense.amountCents + d)
-    tryMatch(i, near, true)
+    tryMatch(i, near, "rounding")
+  })
+  // Pass 3 (partial receipts, see the note under ROUNDING_TOLERANCE_CENTS): a debit LARGER
+  // than the expense, beyond the rounding band. Last, so it never takes a debit that is
+  // another expense's exact or rounding match.
+  const allCents = [...byCents.keys()]
+  matches.forEach((m, i) => {
+    if (m.found || m.expense.amountCents <= 0) return
+    const min = m.expense.amountCents + ROUNDING_TOLERANCE_CENTS
+    tryMatch(i, allCents.filter((c) => c > min), "partial")
   })
 
   const foundCount = matches.filter((m) => m.found).length

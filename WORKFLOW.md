@@ -515,7 +515,14 @@ expense with amount > 0, an unused debit whose amount matches **to the cent** AN
 gets a SECOND pass that accepts a debit within ±`ROUNDING_TOLERANCE_CENTS` (5) — merchants that round
 the charge (receipt 39.98, bank 40.00); same name + date rules, closest amount wins, always TBC with
 reason "rounding: bank charged 40.00, receipt 39.98". Two passes so a rounding match never takes a
-debit that is another expense's exact match. **The name is REQUIRED** on purpose —
+debit that is another expense's exact match. **Partial receipts**: a THIRD pass, for expenses still not
+found, accepts a debit LARGER than the expense (beyond the ±5c band, no upper limit) — the expense tool's
+admins lower a receipt's gross to strip personal items (diesel 100.00, 20.00 cigarettes removed → expense
+80.00, bank still 100.00). Same name + date rules (±7, late-payment terms); the CLOSEST DATE wins (then
+the smallest difference — the stripped amount is unknown, so a smaller gap proves nothing); always TBC
+"partial receipt: bank charged 100.00, expense 80.00 (20.00 not claimed)". Never the other way: an
+expense LARGER than the debit stays not found. Last pass, so it never takes another expense's exact or
+rounding debit. **The name is REQUIRED** on purpose —
 an exact-amount debit alone produces coincidental false matches (a €X expense hitting an unrelated €X
 transfer / ATM / a different merchant at the same amount); requiring the name removes those (measured:
 6 wrong exact matches eliminated on the real case, and it recovered real ones the old rule missed, e.g.
@@ -557,7 +564,7 @@ shown on screen.
 **CSV export (`expensesReportToCsv`) reproduces the original expenses.csv verbatim** (all columns
 incl. VAT + the link column under its own name) and appends Found · TBC · TBC reason · Matched account · Matched date ·
 Matched description · Source (TBC = a found match to double-check: bank posted before the receipt,
->3 days after it, several possible debits, or a ±5c rounding match — see `tbcReasonsFor`) — account/date stay separate columns in the export (the single
+>3 days after it, several possible debits, a ±5c rounding match, or a partial receipt — see `tbcReasonsFor`) — account/date stay separate columns in the export (the single
 "Matched" cell is UI-only);
 nothing in the source is mutated (`Expense.raw`/`Expense.rawHeader` carry the original cells/header
 to the client). An optional **"Links"** column (short UI header) appears ON SCREEN only when the

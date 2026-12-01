@@ -3,7 +3,8 @@
  * export `expenses.csv`) against the bank statement's debit transactions.
  *
  * For each expense we look for a debit whose amount matches to the cent within a
- * small date window (card postings can lag the receipt date by a few days). A
+ * small date window (card postings can lag the receipt date by a few days); failing that,
+ * within ±5 cents (a merchant that rounded the charge — flagged TBC). A
  * matched transaction is tagged `category = EXPENSE_CATEGORY`; the returned report
  * lists every expense with a found / not-found flag (and where it matched), so an
  * accountant can see which expenses are missing from the bank.
@@ -24,6 +25,11 @@ export const DEFAULT_WINDOW_DAYS = 7
 /** A found match whose bank posting is more than this many days AFTER the receipt (or any
  * day before it) is flagged "to be confirmed" — the normal card lag is 0–3 days. */
 export const TBC_MAX_LAG_DAYS = 3
+
+/** Some merchants ROUND the charge (receipt 39.98, card charged 40.00). An expense with no
+ * exact-amount match may still match a debit within this many cents — in a SECOND pass, so an
+ * exact match always wins — and such a match is always TBC ("rounding: …"). */
+export const ROUNDING_TOLERANCE_CENTS = 5
 
 /** Marker category stamped on a debit matched to an expense. Deliberately NOT a member of
  * `CATEGORIES` (categorization.ts) — it marks provenance, not a kind of spending. Exported
@@ -62,6 +68,7 @@ export interface ExpenseMatch {
   matchedDayGap?: number // SIGNED days from the expense date to the statement date (see `dayOffset`)
   matchedSourceFile?: string // the PDF the matched debit came from (when several were combined)
   matchedPage?: number // 1-based page of that PDF (deterministic parsers)
+  matchedAmount?: number // the matched debit's amount (major units) — differs from the expense only on a rounding match
   tbc?: boolean // found but "to be confirmed" (see `tbcReasonsFor`); undefined when not found
   tbcReasons?: string[] // why, in plain words — shown on hover and in the export
 }
@@ -382,15 +389,19 @@ export function supplierMatches(
   )
 }
 
-/** Of several same-amount, in-window candidates, prefer one whose description
- * contains the supplier, then the closest date, then a deterministic order. */
+/** Of several in-window candidates, prefer the smallest amount difference (only differs on
+ * the rounding pass), then one whose description contains the supplier, then the closest
+ * date, then a deterministic order. */
 function pickBest(expense: Expense, candidates: MatchEntry[]): MatchEntry {
   const tokens = supplierTokens(expense.supplier)
   const supplierMiss = (e: MatchEntry) => {
     const desc = (e.tx.description || "").toLowerCase()
     return tokens.some((w) => desc.includes(w)) ? 0 : 1
   }
+  const centsOff = (e: MatchEntry) => Math.abs(toCents(e.tx.debit ?? 0) - expense.amountCents)
   return [...candidates].sort((x, y) => {
+    const co = centsOff(x) - centsOff(y)
+    if (co !== 0) return co
     const sm = supplierMiss(x) - supplierMiss(y)
     if (sm !== 0) return sm
     const dd = daysBetween(expense.date, x.tx.date) - daysBetween(expense.date, y.tx.date)
@@ -404,7 +415,8 @@ function pickBest(expense: Expense, candidates: MatchEntry[]): MatchEntry {
 
 /**
  * Match each expense to a statement debit. A match requires ALL THREE: the **exact**
- * cent amount, the **supplier name** present in the bank description (fuzzy `nameMatches`,
+ * cent amount (or, in a second pass for expenses still not found, within
+ * ±`ROUNDING_TOLERANCE_CENTS` — always TBC "rounding"), the **supplier name** present in the bank description (fuzzy `nameMatches`,
  * or a developer-listed alias — `supplierMatches` / `supplier-aliases.ts`),
  * and a date **within ±windowDays** (default ±7). One-to-one; MUTATES the matched
  * transaction's `category` to `EXPENSE_CATEGORY` (or `EXPENSE_TBC_CATEGORY` when the match is
@@ -437,46 +449,65 @@ export function matchExpenses(
   }
 
   const used = new Set<MatchEntry>()
-  const matches: ExpenseMatch[] = []
+  const matches: ExpenseMatch[] = expenses.map((expense) => ({ expense, found: false }))
 
-  for (const expense of expenses) {
-    let match: ExpenseMatch = { expense, found: false }
-    if (expense.amountCents > 0) {
-      // A late-paying supplier (supplier-payment-terms.ts) may be charged up to
-      // `maxDaysAfter` days after the receipt; the BEFORE side never widens.
-      const term = paymentTermFor(expense.supplier, paymentTerms)
-      const daysAfter = term ? Math.max(windowDays, term.maxDaysAfter) : windowDays
-      const candidates = (byCents.get(expense.amountCents) ?? []).filter(
+  // Try to match matches[i] against the debits at the given cent amounts. Same rules on
+  // both passes: unused, in the date window, supplier name confirmed.
+  const tryMatch = (i: number, centsList: number[], rounding: boolean) => {
+    const expense = matches[i].expense
+    // A late-paying supplier (supplier-payment-terms.ts) may be charged up to
+    // `maxDaysAfter` days after the receipt; the BEFORE side never widens.
+    const term = paymentTermFor(expense.supplier, paymentTerms)
+    const daysAfter = term ? Math.max(windowDays, term.maxDaysAfter) : windowDays
+    const candidates = centsList
+      .flatMap((c) => byCents.get(c) ?? [])
+      .filter(
         (e) =>
           !used.has(e) &&
           withinRange(expense.date, e.tx.date, windowDays, daysAfter) &&
           supplierMatches(expense.supplier, e.tx.description, aliases),
       )
-      if (candidates.length > 0) {
-        const best = pickBest(expense, candidates)
-        used.add(best)
-        const gap = dayOffset(expense.date, best.tx.date)
-        const tbcReasons = tbcReasonsFor(gap, candidates.length, !!term)
-        if (!best.tx.category) {
-          best.tx.category = tbcReasons.length > 0 ? EXPENSE_TBC_CATEGORY : EXPENSE_CATEGORY
-          best.tx.categoryByAi = false
-        }
-        match = {
-          expense,
-          found: true,
-          matchedDate: best.tx.date,
-          matchedAccount: best.account,
-          matchedDescription: best.tx.description,
-          matchedDayGap: gap,
-          matchedSourceFile: best.tx.sourceFile,
-          matchedPage: best.tx.page,
-          tbc: tbcReasons.length > 0,
-          tbcReasons,
-        }
-      }
+    if (candidates.length === 0) return
+    const best = pickBest(expense, candidates)
+    used.add(best)
+    const gap = dayOffset(expense.date, best.tx.date)
+    const bankCents = toCents(best.tx.debit ?? 0)
+    const tbcReasons = tbcReasonsFor(gap, candidates.length, !!term)
+    if (rounding)
+      tbcReasons.unshift(
+        `rounding: bank charged ${(bankCents / 100).toFixed(2)}, receipt ${(expense.amountCents / 100).toFixed(2)}`,
+      )
+    if (!best.tx.category) {
+      best.tx.category = tbcReasons.length > 0 ? EXPENSE_TBC_CATEGORY : EXPENSE_CATEGORY
+      best.tx.categoryByAi = false
     }
-    matches.push(match)
+    matches[i] = {
+      expense,
+      found: true,
+      matchedDate: best.tx.date,
+      matchedAccount: best.account,
+      matchedDescription: best.tx.description,
+      matchedDayGap: gap,
+      matchedSourceFile: best.tx.sourceFile,
+      matchedPage: best.tx.page,
+      matchedAmount: bankCents / 100,
+      tbc: tbcReasons.length > 0,
+      tbcReasons,
+    }
   }
+
+  // Pass 1: exact amount. Pass 2 (only for expenses still not found): within
+  // ±ROUNDING_TOLERANCE_CENTS — a merchant that rounded the charge. Two passes so a rounding
+  // match of an EARLIER expense can never take the debit that is a LATER expense's exact match.
+  matches.forEach((m, i) => {
+    if (m.expense.amountCents > 0) tryMatch(i, [m.expense.amountCents], false)
+  })
+  matches.forEach((m, i) => {
+    if (m.found || m.expense.amountCents <= 0) return
+    const near: number[] = []
+    for (let d = 1; d <= ROUNDING_TOLERANCE_CENTS; d++) near.push(m.expense.amountCents - d, m.expense.amountCents + d)
+    tryMatch(i, near, true)
+  })
 
   const foundCount = matches.filter((m) => m.found).length
   const tbcCount = matches.filter((m) => m.tbc).length

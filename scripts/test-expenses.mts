@@ -211,6 +211,31 @@ check("parse: no link column -> link undefined", parsed[0].link === undefined)
   check("tbc: a row with its own category keeps it", keptEntry[0].tx.category === "DIY")
   check("marker: both markers recognised, others not", isExpenseMarker("Expenses") && isExpenseMarker("Expenses TBC") && !isExpenseMarker("Fuel") && !isExpenseMarker(undefined))
 }
+// Rounding: a merchant charged a rounded amount (receipt 39.98, bank 40.00). Within ±5 cents
+// it still matches — in a second pass, so an exact match always wins — and is always TBC.
+{
+  const exp = (amount: string, supplier = "Woodies", date = "2025-06-10") =>
+    parseExpensesCsv(`"Supplier","Category","Date","Amount"\n"${supplier}","X","${date}","${amount}"`)[0]
+  const entry = (amount: number, date = "2025-06-11", desc = "POS WOODIES CORK"): MatchEntry => ({ tx: tx(date, amount, desc) })
+  const up = [entry(40)]
+  const r = matchExpenses([exp("39.98")], up)
+  check("rounding: 39.98 receipt matches a 40.00 debit", r.matches[0].found && r.matches[0].matchedAmount === 40)
+  check("rounding: flagged TBC with both amounts", r.matches[0].tbc === true && r.matches[0].tbcReasons?.[0] === "rounding: bank charged 40.00, receipt 39.98")
+  check("rounding: debit tagged 'Expenses TBC'", up[0].tx.category === EXPENSE_TBC_CATEGORY)
+  check("rounding: -5 cents still matches", matchExpenses([exp("40.00")], [entry(39.95)]).matches[0].found)
+  check("rounding: 6 cents off is not found", !matchExpenses([exp("40.00")], [entry(40.06)]).matches[0].found)
+  const both = matchExpenses([exp("40.00")], [entry(40.01), entry(40)])
+  check("rounding: exact debit preferred over a 1c-off one", both.matches[0].matchedAmount === 40 && both.matches[0].tbc === false)
+  // Expense A (39.98) comes first; expense B (40.00) is the exact match of the only 40.00
+  // debit. A must not steal it; A takes the 39.99 debit instead.
+  const steal = matchExpenses([exp("39.98"), exp("40.00")], [entry(40), entry(39.99)])
+  check("rounding: never steals a later expense's exact match", steal.matches[1].matchedAmount === 40 && steal.matches[1].tbc === false && steal.matches[0].matchedAmount === 39.99)
+  check("rounding: closest amount picked", matchExpenses([exp("39.98")], [entry(40.03), entry(39.99)]).matches[0].matchedAmount === 39.99)
+  check("rounding: still requires the supplier name", !matchExpenses([exp("39.98")], [entry(40, "2025-06-11", "POS TESCO")]).matches[0].found)
+  check("rounding: still requires the date window", !matchExpenses([exp("39.98")], [entry(40, "2025-06-30")]).matches[0].found)
+  const late = matchExpenses([exp("39.98")], [entry(40, "2025-06-15")])
+  check("rounding: other TBC reasons still appended", late.matches[0].tbcReasons?.length === 2 && late.matches[0].tbcReasons?.[1] === "bank posted 5 days after the receipt")
+}
 
 // --- Fuzzy supplier-name matcher + NAME-REQUIRED matching -----------------
 console.log("\n# Fuzzy name matcher + name-required matching")
@@ -230,10 +255,10 @@ check("alias: off when an empty list is passed", !supplierMatches("CSS LTD", "VD
 {
   const [css] = parseExpensesCsv(`"Supplier","Category","Date","Amount"\n"CSS LTD","X","2025-12-02","900.66"`)
   const hit = matchExpenses([css], [{ tx: tx("2025-12-02", 900.66, "VDP-CITYSAWSERVICE") }])
-  const wrongAmount = matchExpenses([css], [{ tx: tx("2025-12-02", 900.65, "VDP-CITYSAWSERVICE") }])
+  const wrongAmount = matchExpenses([css], [{ tx: tx("2025-12-02", 900.6, "VDP-CITYSAWSERVICE") }]) // 6c off: beyond rounding tolerance
   const tooLate = matchExpenses([css], [{ tx: tx("2025-12-10", 900.66, "VDP-CITYSAWSERVICE") }]) // +8 days
   check("alias match: same amount, same day -> found", hit.foundCount === 1)
-  check("alias match: amount still must be exact", wrongAmount.foundCount === 0)
+  check("alias match: amount still must match (±5c rounding at most)", wrongAmount.foundCount === 0)
   check("alias match: date window still applies", tooLate.foundCount === 0)
 }
 // Late-paying suppliers (supplier-payment-terms.ts): eFlow is charged ~16 days after the

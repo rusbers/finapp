@@ -511,7 +511,11 @@ expense with amount > 0, an unused debit whose amount matches **to the cent** AN
 **contains the supplier name** (fuzzy `nameMatches`, or a developer-maintained alias from `lib/core/supplier-aliases.ts`) AND whose date is **within ±7 days**
 (`DEFAULT_WINDOW_DAYS`) — or, for a late-paying supplier listed in `lib/core/supplier-payment-terms.ts`
 (eFlow: up to 25 days), up to `maxDaysAfter` days AFTER (never further back; such matches are always TBC);
-`pickBest` breaks ties by closest date. **The name is REQUIRED** on purpose —
+`pickBest` breaks ties by closest date. **Rounded charges**: an expense with no exact-amount match
+gets a SECOND pass that accepts a debit within ±`ROUNDING_TOLERANCE_CENTS` (5) — merchants that round
+the charge (receipt 39.98, bank 40.00); same name + date rules, closest amount wins, always TBC with
+reason "rounding: bank charged 40.00, receipt 39.98". Two passes so a rounding match never takes a
+debit that is another expense's exact match. **The name is REQUIRED** on purpose —
 an exact-amount debit alone produces coincidental false matches (a €X expense hitting an unrelated €X
 transfer / ATM / a different merchant at the same amount); requiring the name removes those (measured:
 6 wrong exact matches eliminated on the real case, and it recovered real ones the old rule missed, e.g.
@@ -553,7 +557,7 @@ shown on screen.
 **CSV export (`expensesReportToCsv`) reproduces the original expenses.csv verbatim** (all columns
 incl. VAT + the link column under its own name) and appends Found · TBC · TBC reason · Matched account · Matched date ·
 Matched description · Source (TBC = a found match to double-check: bank posted before the receipt,
->3 days after it, or several possible debits — see `tbcReasonsFor`) — account/date stay separate columns in the export (the single
+>3 days after it, several possible debits, or a ±5c rounding match — see `tbcReasonsFor`) — account/date stay separate columns in the export (the single
 "Matched" cell is UI-only);
 nothing in the source is mutated (`Expense.raw`/`Expense.rawHeader` carry the original cells/header
 to the client). An optional **"Links"** column (short UI header) appears ON SCREEN only when the

@@ -21,6 +21,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     title: "Paste tip for Copy to clipboard",
     items: [
       "Copy to clipboard now reminds you to paste into Excel with Ctrl+Shift+V (on hover, and in the confirmation), which keeps your sheet's own formatting.",
+      "Expenses charged with a rounded amount (e.g. receipt 39.98, bank 40.00 — up to 5 cents off) are now found, flagged TBC with the reason \"rounding\".",
     ],
   },
   {

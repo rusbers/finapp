@@ -809,7 +809,7 @@ pdfjs-dist`): for the target banks, reading the PDF's text positions (x/y) and
   found. **`parseExpensesCsv`** is a small quoted-field CSV reader (the codebase had no CSV
   *reader*, only `toCsv`); **`matchExpenses`** pools every account's transactions and matches on a
   **single strict rule, one-to-one**: for each expense with `amount > 0`, an unused debit whose amount
-  matches **to the cent** AND whose description **contains the supplier name** (fuzzy `nameMatches`, or a **developer-maintained alias** from `lib/core/supplier-aliases.ts` — e.g. "CSS LTD" ↔ "CITYSAWSERVICE"; the alias bank name must appear as whole adjacent words; add pairs only when confirmed on real data, how-to in the file header)
+  matches **to the cent** (or — in a SECOND pass, only for expenses still not found — within ±`ROUNDING_TOLERANCE_CENTS` = 5 cents, for merchants that round the charge, e.g. receipt 39.98 → bank 40.00; such a match is always TBC with reason "rounding: bank charged 40.00, receipt 39.98", the closest amount wins, and the two passes guarantee a rounding match never takes another expense's exact debit) AND whose description **contains the supplier name** (fuzzy `nameMatches`, or a **developer-maintained alias** from `lib/core/supplier-aliases.ts` — e.g. "CSS LTD" ↔ "CITYSAWSERVICE"; the alias bank name must appear as whole adjacent words; add pairs only when confirmed on real data, how-to in the file header)
   AND whose date is **within ±7 days** (`DEFAULT_WINDOW_DAYS`) — except **late-paying suppliers**
   listed in `lib/core/supplier-payment-terms.ts` (developer-maintained; eFlow: `maxDaysAfter` 25,
   invoiced the 1st, charged +16–18), whose window widens ONLY on the AFTER side (`withinRange`;
@@ -871,7 +871,7 @@ pdfjs-dist`): for the target banks, reading the PDF's text positions (x/y) and
   OWN original name — and appends **Found · TBC · TBC reason · Matched account · Matched date · Matched description ·
   Source** (no Days column — see above; a stale "Days" column in a previous report fed back in is
   dropped, `RETIRED_COLUMNS`). **TBC ("to be confirmed")** flags a FOUND match worth a second look — the bank
-  posted before the receipt, more than `TBC_MAX_LAG_DAYS` (3) after it, or several debits passed all
+  posted before the receipt, more than `TBC_MAX_LAG_DAYS` (3) after it, the amount differs by a few cents (rounding pass), or several debits passed all
   rules and the closest was picked (`tbcReasonsFor` in expenses.ts; calibrated: 216/220 real matches
   post 0–3 days later → 4 flagged). TRUE/FALSE for found rows, empty for not-found; the reason is
   plain words. On screen: a TBC column ("Yes", reason on hover) and the summary adds "· N to

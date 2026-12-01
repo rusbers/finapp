@@ -266,10 +266,7 @@ export const strings = {
   saveAsHint: "Choose the folder — the file won't appear in the browser's Downloads list",
   // Copies the same table as the CSV download, tab-separated, to paste into Excel.
   copyToClipboard: "Copy to clipboard",
-  copied: "Copied ✓ — paste with Ctrl+Shift+V",
-  // Tooltip on the Copy button. A plain Ctrl+V pastes the HTML flavour, which Excel restyles
-  // (bigger font, wrapped text, tall rows); Ctrl+Shift+V keeps the values in the sheet's own format.
-  copyHint: "Paste into Excel with Ctrl+Shift+V — keeps your sheet's formatting (plain Ctrl+V restyles the cells)",
+  copied: "Copied ✓",
   copyFailed: "Copy failed",
 
   // Extraction trace / model stats

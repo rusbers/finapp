@@ -175,7 +175,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       {
         name: "Copy to clipboard",
         description:
-          "Copy any table — transactions, an account or the expense report — with its header row and paste it straight into your Excel sheet, one value per cell — amounts land as numbers shown 10000.00. Like the downloads, it follows the Financial period (pick 2023, copy only 2023) and ignores the column filters.",
+          "Copy any table — transactions, an account or the expense report — with its header row and paste it straight into your Excel sheet with a plain Ctrl+V, one value per cell, one line per row — amounts land as numbers shown 10000.00. Like the downloads, it follows the Financial period (pick 2023, copy only 2023) and ignores the column filters.",
       },
       {
         name: "CSV",

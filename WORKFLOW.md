@@ -467,11 +467,10 @@ larger attempt with transfer matching + badges was reverted by the user.)
   after it). Tab-separated with the header row, to paste into Excel. Same rows as the
   download (Financial period); column filters / sort are ignored on purpose. Also an HTML
   flavour (`csvToHtmlTable`, `mso-number-format` 0.00 on Debit/Credit/Balance) so Excel
-  pastes amounts as 10000.00 numbers, not General 10000. The button's tooltip (`copyHint`)
-  and its "Copied ✓ — paste with Ctrl+Shift+V" label tell the user to paste with
-  **Ctrl+Shift+V**: in their Excel a plain Ctrl+V pastes the HTML and restyles the cells
-  (bigger font, wrapped, tall rows); Ctrl+Shift+V keeps the sheet's own formatting (round
-  amounts then show 24, not 24.00 — accepted by the user).
+  pastes amounts as 10000.00 numbers, not General 10000. A `<style>` block
+  (`td{white-space:nowrap;font-size:11pt}`) makes a **plain Ctrl+V** paste cleanly — without it
+  Excel applied its HTML defaults (Wrap Text, bigger font, tall rows, dates as ####). Verified
+  by the user in real Excel 2026-12-01; the button no longer advises Ctrl+Shift+V.
 - **Exports = Download + "Save as…" (▾)**: all "Download CSV" / "Download Excel" buttons are
   `<DownloadButton>` (`app/download-button.tsx`) calling `saveFile(fileName, kind, produce,
   saveAs)` (`app/save-file.ts`). The button = classic hidden `<a download>` (file shows in the

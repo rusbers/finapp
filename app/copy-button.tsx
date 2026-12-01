@@ -29,7 +29,7 @@ export function CopyButton({ getCsv }: { getCsv: () => string }) {
   }
 
   return (
-    <button type="button" className="copy-button" title={s.copyHint} onClick={() => void onClick()}>
+    <button type="button" className="copy-button" onClick={() => void onClick()}>
       {status === "copied" ? s.copied : status === "failed" ? s.copyFailed : s.copyToClipboard}
     </button>
   )

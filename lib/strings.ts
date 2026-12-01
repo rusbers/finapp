@@ -129,6 +129,7 @@ export const strings = {
     tbc: "TBC", // a found match worth a second look (date gap / several possible debits)
     matched: "Matched",
     matchedDescription: "Bank description", // the statement line the expense matched, verbatim
+    matchedAmount: "Matched amount", // the matched debit's amount (differs on rounding / partial matches)
     source: "Source",
     link: "Links", // optional column HEADER (short label in the UI; export keeps the CSV's own name)
   },

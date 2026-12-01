@@ -856,8 +856,9 @@ pdfjs-dist`): for the target banks, reading the PDF's text positions (x/y) and
   info tooltip it once carried were removed). The **Expense
   reconciliation** result section shows a summary "X of Y found" + a
   per-expense table (**Supplier · Category · Date · Amount · Found · TBC · Matched · Bank
-  description** — the expense's OWN Description is dropped; **Matched shows the account/label
-  FIRST, then the date**). **Bank description** exists to make a match reviewable WITHOUT opening
+  description · Matched amount** — the expense's OWN Description is dropped; **Matched shows the account/label
+  FIRST, then the date**; **Matched amount** is the matched debit's amount, `ExpenseMatch.matchedAmount`,
+  which differs from the expense's Amount on a rounding or partial-receipt match). **Bank description** exists to make a match reviewable WITHOUT opening
   the PDF: the table used to show only *that* something matched, so a coincidental same-amount
   debit at a different merchant was invisible. **There is NO Days column on screen** (user decision
   2026-11-30): a date gap worth attention already surfaces as TBC (reason on hover, e.g. "bank
@@ -869,7 +870,7 @@ pdfjs-dist`): for the target banks, reading the PDF's text positions (x/y) and
   export. **CSV export (`expensesReportToCsv`) reproduces the ORIGINAL `expenses.csv` verbatim**
   — every source column in its own order, incl. all VAT columns and the link column under its
   OWN original name — and appends **Found · TBC · TBC reason · Matched account · Matched date · Matched description ·
-  Source** (no Days column — see above; a stale "Days" column in a previous report fed back in is
+  Matched amount · Source** (no Days column — see above; a stale "Days" column in a previous report fed back in is
   dropped, `RETIRED_COLUMNS`). **TBC ("to be confirmed")** flags a FOUND match worth a second look — the bank
   posted before the receipt, more than `TBC_MAX_LAG_DAYS` (3) after it, the amount differs by a few cents (rounding pass), the expense is smaller than the debit (partial receipt), or several debits passed all
   rules and the closest was picked (`tbcReasonsFor` in expenses.ts; calibrated: 216/220 real matches

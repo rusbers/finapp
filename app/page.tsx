@@ -1703,6 +1703,7 @@ export default function Page() {
                   <th title={s.expensesTbcHint}>{s.expensesColumns.tbc}</th>
                   <th>{s.expensesColumns.matched}</th>
                   <th>{s.expensesColumns.matchedDescription}</th>
+                  <th className="num">{s.expensesColumns.matchedAmount}</th>
                   {hasExpenseLinks && <th>{s.expensesColumns.link}</th>}
                 </tr>
               </thead>
@@ -1733,6 +1734,9 @@ export default function Page() {
                         {matched}
                       </td>
                       <td title={m.matchedDescription}>{m.matchedDescription}</td>
+                      <td className="num">
+                        {m.found && m.matchedAmount != null ? m.matchedAmount.toFixed(2) : ""}
+                      </td>
                       {hasExpenseLinks && (
                         <td>
                           {href && (

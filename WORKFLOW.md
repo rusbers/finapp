@@ -550,8 +550,8 @@ spent on matched rows. Added to every branch's response as `expenses`; entries c
 rows (that would add a spurious "Account" column to the per-account CSV). UI: an "+ Add
 expenses" button (green "New" badge, dropped after first open; `.info-tip` tooltip) reveals the
 CSV uploader; the report table is Supplier · Category · Date ·
-Amount · Found · TBC · Matched · Bank description (no expense Description; Matched = account/label
-first, then date). **Bank description makes a match reviewable without opening the PDF** —
+Amount · Found · TBC · Matched · Bank description · Matched amount (no expense Description; Matched = account/label
+first, then date; Matched amount = the matched debit's amount, differs on rounding/partial matches). **Bank description makes a match reviewable without opening the PDF** —
 before it the table showed only *that* a match happened, so a coincidental same-amount debit at
 another merchant was invisible. `matchedDayGap` is SIGNED (statement date − expense date) from the
 private `dayOffset`; `daysBetween` stays ABSOLUTE because `pickBest` needs a distance while the
@@ -563,7 +563,7 @@ ellipsis (full text on hover-`title`); the matched Source (file + page) is CSV-e
 shown on screen.
 **CSV export (`expensesReportToCsv`) reproduces the original expenses.csv verbatim** (all columns
 incl. VAT + the link column under its own name) and appends Found · TBC · TBC reason · Matched account · Matched date ·
-Matched description · Source (TBC = a found match to double-check: bank posted before the receipt,
+Matched description · Matched amount · Source (TBC = a found match to double-check: bank posted before the receipt,
 >3 days after it, several possible debits, a ±5c rounding match, or a partial receipt — see `tbcReasonsFor`) — account/date stay separate columns in the export (the single
 "Matched" cell is UI-only);
 nothing in the source is mutated (`Expense.raw`/`Expense.rawHeader` carry the original cells/header

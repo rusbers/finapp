@@ -26,6 +26,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Partial-receipt matches are now much stricter (the bank line must carry the supplier's brand, not just a town name; no ATM withdrawals; the bank must post 0–3 days after the receipt; at most a quarter of the charge left unclaimed) — on a real client this cut wrong partial matches from 18 to 4 while keeping every genuine one.",
       "The expense report has a new Matched amount column (after the bank description — on screen, in the CSV and in Excel) showing the bank debit each expense matched, so a rounding or partial-receipt difference is visible at a glance.",
       "In the exported expense report, the TBC column now shows only TRUE (match to confirm) or blank — FALSE is gone.",
+      "Download CSV / Download Excel are regular downloads again, so the file shows in the browser's Downloads list and opens from there; Save as… (pick the folder) moved to the ▾ next to each button.",
     ],
   },
   {

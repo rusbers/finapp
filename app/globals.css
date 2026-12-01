@@ -1689,6 +1689,58 @@ td.source {
 .link-button:hover {
   color: var(--action-hover);
 }
+/* Download button + ▾ (DownloadButton): the ▾ opens a one-item menu, "Save as…". */
+.download-split {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.download-chevron {
+  background: none;
+  border: 0;
+  padding: 0 4px;
+  cursor: pointer;
+  color: var(--action);
+  font-size: 12px;
+  line-height: 1;
+  border-radius: 4px;
+}
+.download-chevron:hover,
+.download-chevron[aria-expanded="true"] {
+  color: var(--action-hover);
+  background: var(--neutral-bg);
+}
+.download-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 50;
+  min-width: 120px;
+  padding: 4px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 6px 18px var(--shadow-soft);
+}
+.download-menu button {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink);
+  font-size: 14px;
+  font-family: var(--font-ui);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.download-menu button:hover,
+.download-menu button:focus-visible {
+  background: var(--neutral-bg);
+}
 /* "Copy to clipboard" — the primary way out of a table (pasted into the user's own
    workbook), so a compact neutral chip; the downloads beside it stay quiet links. */
 .copy-button {

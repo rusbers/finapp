@@ -259,6 +259,11 @@ export const strings = {
 
   downloadCsv: "Download CSV",
   downloadExcel: "Download Excel",
+  // The ▾ next to each download button: a native Save As dialog (pick the folder). Not the
+  // default because a file saved this way doesn't show in the browser's Downloads panel.
+  saveOptions: "More save options",
+  saveAs: "Save as…",
+  saveAsHint: "Choose the folder — the file won't appear in the browser's Downloads list",
   // Copies the same table as the CSV download, tab-separated, to paste into Excel.
   copyToClipboard: "Copy to clipboard",
   copied: "Copied ✓ — paste with Ctrl+Shift+V",

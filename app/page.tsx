@@ -46,6 +46,7 @@ import FilePicker from "./file-picker"
 import { saveCsv, saveTextFile, statementCsv } from "./save-file"
 import { CopyButton } from "./copy-button"
 import { saveWorkbook } from "./excel-export"
+import { DownloadButton } from "./download-button"
 import { expensesSheet, sheetName, summarySheet, transactionSheet, type XlsxSheet } from "@/lib/core/excel"
 import { applyView, anyFilterActive, isBlankable, isColumnActive } from "./table-view"
 import type { BlankableColumn, ColumnKey, Filters, SortState } from "./table-view"
@@ -1683,14 +1684,12 @@ export default function Page() {
             <div className="files-head">
               <span className="per-file-title">{s.expensesHeading}</span>
               <CopyButton getCsv={() => expensesReportToCsv(result.expenses!)} />
-              <button
-                className="link-button"
-                onClick={() =>
-                  void saveTextFile(expensesReportToCsv(result.expenses!), "expenses-reconciled.csv")
+              <DownloadButton
+                label={s.downloadCsv}
+                onSave={(saveAs) =>
+                  void saveTextFile(expensesReportToCsv(result.expenses!), "expenses-reconciled.csv", saveAs)
                 }
-              >
-                {s.downloadCsv}
-              </button>
+              />
             </div>
             <table className="files-table expenses-table">
               <thead>
@@ -1775,9 +1774,9 @@ export default function Page() {
               </span>
               {/* Every currency account in ONE workbook: Summary + one sheet per account
                   with transactions (the per-account CSV buttons below stay one-table-each). */}
-              <button
-                className="link-button"
-                onClick={() => {
+              <DownloadButton
+                label={s.downloadExcel}
+                onSave={(saveAs) => {
                   const c = result.consolidated!
                   const used = new Set<string>()
                   const sheets: XlsxSheet[] = [
@@ -1808,11 +1807,9 @@ export default function Page() {
                         ),
                       ),
                   ]
-                  void saveWorkbook(exportBase + ".xlsx", sheets)
+                  void saveWorkbook(exportBase + ".xlsx", sheets, saveAs)
                 }}
-              >
-                {s.downloadExcel}
-              </button>
+              />
             </div>
             <table>
               <thead>
@@ -1885,14 +1882,12 @@ export default function Page() {
                       : `✗ ${fromCents(Math.abs(a.reconciliation.discrepancyCents))}`}
                   </span>
                   <CopyButton getCsv={() => statementCsv(accountStatement(a), sourceFallback)} />
-                  <button
-                    className="link-button"
-                    onClick={() =>
-                      void saveCsv(accountStatement(a), `${exportBase}-${a.currency}.csv`, sourceFallback)
+                  <DownloadButton
+                    label={s.downloadCsv}
+                    onSave={(saveAs) =>
+                      void saveCsv(accountStatement(a), `${exportBase}-${a.currency}.csv`, sourceFallback, saveAs)
                     }
-                  >
-                    {s.downloadCsv}
-                  </button>
+                  />
                   {/* Back to the accounts list. Only in the block header: at the END
                       of a table the next account's header follows immediately with its
                       own link, and the floating back-to-top button covers the last one.
@@ -2052,19 +2047,17 @@ export default function Page() {
                 {a.transactionCount > 0 && (
                   <>
                     <CopyButton getCsv={() => statementCsv(accountStatement(a), a.fileNames[0])} />
-                    <button
-                      type="button"
-                      className="link-button"
-                      onClick={() =>
+                    <DownloadButton
+                      label={s.downloadCsv}
+                      onSave={(saveAs) =>
                         void saveCsv(
                           accountStatement(a),
                           `${a.label.replace(/[^\w.-]+/g, "_")}${periodSuffix}.csv`,
                           a.fileNames[0],
+                          saveAs,
                         )
                       }
-                    >
-                      {s.downloadCsv}
-                    </button>
+                    />
                   </>
                 )}
               </div>
@@ -2393,27 +2386,24 @@ export default function Page() {
             {/* Copy = the same rows as the downloads: the Financial period's table, never
                 narrowed by the column filters or sort (those are display-only). */}
             <CopyButton getCsv={() => statementCsv(mainStatement(), sourceFallback)} />
-            <button
-              className="link-button"
-              onClick={() =>
+            <DownloadButton
+              label={s.downloadCsv}
+              onSave={(saveAs) =>
                 void saveCsv(
                   mainStatement(),
                   isMulti
                     ? `combined-accounts${periodSuffix}.csv`
                     : exportBase + periodSuffix + ".csv",
                   sourceFallback,
+                  saveAs,
                 )
               }
-            >
-              {s.downloadCsv}
-            </button>
+            />
             {/* The whole result as ONE Excel workbook (see buildMainWorkbook). */}
-            <button
-              className="link-button"
-              onClick={() => void saveWorkbook(mainWorkbookName, buildMainWorkbook())}
-            >
-              {s.downloadExcel}
-            </button>
+            <DownloadButton
+              label={s.downloadExcel}
+              onSave={(saveAs) => void saveWorkbook(mainWorkbookName, buildMainWorkbook(), saveAs)}
+            />
           </div>
 
           {/* Transaction table — for manual verification against the PDF. Each column

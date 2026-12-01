@@ -1023,20 +1023,28 @@ pdfjs-dist`): for the target banks, reading the PDF's text positions (x/y) and
   label): in the user's real Excel a plain Ctrl+V pastes the HTML flavour and restyles the
   cells (bigger font, wrapped text, tall rows), which they don't want; Ctrl+Shift+V pastes the
   values in the sheet's own formatting (round amounts then show as 24, not 24.00 — accepted).
-- **Exports open a Save As dialog** (`app/save-file.ts`): every "Download CSV" / "Download
-  Excel" button (transaction tables, per-account/consolidated tables, expenses report,
-  workbook) goes through ONE helper, `saveFile(fileName, kind, produce)`. Where the browser
-  has the File System Access API (`window.showSaveFilePicker` — Chrome/Edge desktop) it
-  opens a native **Save As** dialog so the user picks the FOLDER and name; the dialog is
-  keyed by `id: "statement-exports"`, so the browser reopens it in the LAST folder chosen
-  for our exports (CSV and Excel share it — several files of one client land together).
-  **The picker opens FIRST and `produce()` builds the bytes only after the user confirms**:
-  the dialog must open inside the click's user activation (a few seconds), and building a
-  big workbook must never eat into that window (`NotAllowedError`). Cancel saves nothing
-  and is not an error (`AbortError` swallowed). Firefox/Safari, or an API that refuses
-  (`SecurityError`/`NotAllowedError`), fall back to the classic hidden `<a download>` click
-  into the browser's default folder. Browser-only code, so it lives in `app/`, not
-  `lib/core/` (`toCsv` stays pure; no DOM in the core).
+- **Exports: Download by default, "Save as…" behind a ▾** (`app/save-file.ts` +
+  `app/download-button.tsx`): every "Download CSV" / "Download Excel" button (transaction
+  tables, per-account/consolidated tables, expenses report, workbook) is a `<DownloadButton>`
+  and goes through ONE helper, `saveFile(fileName, kind, produce, saveAs = false)`. The
+  button itself is a **classic hidden `<a download>` click** — the file lands in the
+  browser's Downloads AND shows in its Downloads panel, ready to open ("Open file"). That is
+  why it is the default: a file written via the File System Access API is NOT a browser
+  download and never appears in that panel (user report 2026-12-01 — the API-only version
+  made exports impossible to open from Downloads). The **▾** beside it (shown only where
+  `window.showSaveFilePicker` exists — Chrome/Edge desktop; `canSaveAs()` read through
+  `useSyncExternalStore` so SSR/hydration agree) opens a one-item menu, **"Save as…"**: a
+  native Save As dialog so the user picks the FOLDER and name, keyed by
+  `id: "statement-exports"` so it reopens in the LAST folder chosen for our exports (CSV and
+  Excel share it). **The picker opens FIRST and `produce()` builds the bytes only after the
+  user confirms**: the dialog must open inside the click's user activation, so `onSave` calls
+  `saveFile` synchronously from the click and building a big workbook never eats into that
+  window (`NotAllowedError`). Cancel saves nothing and is not an error (`AbortError`
+  swallowed); a refusing API falls back to the download. The object URL is revoked on the
+  next tick, not synchronously. Tip for the user: Edge's own "Ask where to save each file"
+  setting gives a Save As dialog on the plain download too, with the file still listed in
+  Downloads. Browser-only code, so it lives in `app/`, not `lib/core/` (`toCsv` stays pure;
+  no DOM in the core).
 - **Excel export** (`lib/core/excel.ts` PURE + `app/excel-export.ts` browser wiring): a
   **"Download Excel"** button next to the main table's "Download CSV", and one on the
   consolidated (Revolut Custom) summary card. Why, when CSV exists: Excel mangles our CSV for

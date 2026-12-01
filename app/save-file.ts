@@ -1,21 +1,23 @@
 /**
- * Hand a file (the CSV and Excel exports) to the user — ONE place for every "Download"
- * button: the transaction tables, the expenses report, the Excel workbook.
+ * Hand a file (the CSV and Excel exports) to the user — ONE place for every export button:
+ * the transaction tables, the expenses report, the Excel workbook. Two modes:
  *
- * Where the browser supports it (Chrome/Edge on desktop), this opens a native **Save As**
- * dialog via the File System Access API, so the user picks the folder and the name. The
- * dialog is keyed by `id`, which makes the browser reopen it in the LAST folder chosen for
- * our exports — several files of one client land in the same place without re-navigating.
- * Cancel in the dialog saves nothing and is not an error.
+ * - **Download (default)** — the classic hidden `<a download>` click. The file goes to the
+ *   browser's download folder AND shows in its Downloads panel, so the user can open it
+ *   straight away ("Open file"). With the browser set to "Ask where to save each file",
+ *   the browser itself shows a Save As dialog and the file still lands in Downloads.
+ * - **Save as…** (`saveAs = true`, the ▾ menu next to each download button) — where the
+ *   browser has the File System Access API (Chrome/Edge desktop), a native Save As dialog
+ *   so the user picks the folder and name. The dialog is keyed by `id`, so the browser
+ *   reopens it in the LAST folder chosen for our exports. Trade-off, and the reason it is
+ *   NOT the default: a file written this way is not a browser download, so it never shows
+ *   in the Downloads panel.
  *
- * The picker is opened FIRST and the bytes are produced AFTER the user has picked: the
- * dialog must open inside the click's user activation (a few seconds), and building a big
- * Excel workbook — or even a large CSV — must never eat into that window.
- *
- * Browsers without the API (Firefox, Safari) fall back to the classic hidden
- * `<a download>` click: the file goes to the browser's default download folder, as before.
- * That fallback is also taken if the API is present but refuses (a blocked embedded
- * context, lost user activation), so an export never silently fails.
+ * In Save as mode the picker is opened FIRST and the bytes are produced AFTER the user has
+ * picked: the dialog must open inside the click's user activation (a few seconds), and
+ * building a big Excel workbook must never eat into that window. Cancel saves nothing and
+ * is not an error; a refusing API (blocked context, lost activation) falls back to the
+ * download, so an export never silently fails.
  *
  * Browser-only code — it lives in `app/`, not in the framework-agnostic `lib/core/`.
  */
@@ -46,15 +48,28 @@ const KINDS: Record<FileKind, { description: string; mime: string; extension: st
   },
 }
 
-/** Save the file `produce()` yields as `fileName` — Save As dialog where available, plain
- * download otherwise. `produce` runs only once the user has confirmed the dialog. */
+function savePicker(): SaveFilePicker | undefined {
+  if (typeof window === "undefined") return undefined
+  const picker = (window as { showSaveFilePicker?: SaveFilePicker }).showSaveFilePicker
+  return typeof picker === "function" ? picker.bind(window) : undefined
+}
+
+/** Whether this browser can offer "Save as…" (the File System Access API). */
+export function canSaveAs(): boolean {
+  return savePicker() !== undefined
+}
+
+/** Save the file `produce()` yields as `fileName` — a plain download by default; with
+ * `saveAs`, a Save As dialog where available (`produce` then runs only once the user has
+ * confirmed it), falling back to the download. */
 export async function saveFile(
   fileName: string,
   kind: FileKind,
   produce: () => Blob | Promise<Blob>,
+  saveAs = false,
 ): Promise<void> {
   const { description, mime, extension } = KINDS[kind]
-  const picker = (window as { showSaveFilePicker?: SaveFilePicker }).showSaveFilePicker
+  const picker = saveAs ? savePicker() : undefined
 
   if (picker) {
     try {
@@ -82,18 +97,25 @@ export async function saveFile(
   a.href = url
   a.download = fileName
   a.click()
-  URL.revokeObjectURL(url)
+  // Revoke on the next tick: revoking synchronously can, in some browsers, cancel the
+  // download before it has started reading the blob.
+  setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
 /** Save `text` as a CSV file. */
-export function saveTextFile(text: string, fileName: string): Promise<void> {
-  return saveFile(fileName, "csv", () => new Blob([text], { type: KINDS.csv.mime }))
+export function saveTextFile(text: string, fileName: string, saveAs = false): Promise<void> {
+  return saveFile(fileName, "csv", () => new Blob([text], { type: KINDS.csv.mime }), saveAs)
 }
 
 /** Save a statement as CSV. The UI export always includes the "#" (statement-order)
  * column so the order can be restored after editing the file. */
-export function saveCsv(data: StatementData, fileName: string, defaultSource?: string): Promise<void> {
-  return saveTextFile(statementCsv(data, defaultSource), fileName)
+export function saveCsv(
+  data: StatementData,
+  fileName: string,
+  defaultSource?: string,
+  saveAs = false,
+): Promise<void> {
+  return saveTextFile(statementCsv(data, defaultSource), fileName, saveAs)
 }
 
 /** The statement CSV the UI exports — shared by the download and "Copy to clipboard". */

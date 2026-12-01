@@ -472,15 +472,17 @@ larger attempt with transfer matching + badges was reverted by the user.)
   **Ctrl+Shift+V**: in their Excel a plain Ctrl+V pastes the HTML and restyles the cells
   (bigger font, wrapped, tall rows); Ctrl+Shift+V keeps the sheet's own formatting (round
   amounts then show 24, not 24.00 — accepted by the user).
-- **Exports = Save As dialog**: all "Download CSV" / "Download Excel" buttons call
-  `saveFile(fileName, kind, produce)` (`app/save-file.ts`). With the File System Access API
-  (Chrome/Edge) it opens a native Save As dialog — the user picks the folder/name, and
-  `id: "statement-exports"` makes the browser reopen in the last folder used (CSV and Excel
-  share it). The picker opens FIRST, `produce()` builds the bytes only after the user
-  confirms (a big workbook must not outlive the click's activation window). Cancel = nothing
-  saved, no error. No API (Firefox/Safari) or a refused call → the old hidden `<a download>`
-  click. Browser-only, so it lives in `app/`; `lib/core/verification.ts` keeps only the pure
-  `toCsv`.
+- **Exports = Download + "Save as…" (▾)**: all "Download CSV" / "Download Excel" buttons are
+  `<DownloadButton>` (`app/download-button.tsx`) calling `saveFile(fileName, kind, produce,
+  saveAs)` (`app/save-file.ts`). The button = classic hidden `<a download>` (file shows in the
+  browser's Downloads panel, openable — files written via the File System Access API never do,
+  which is why Save As is NOT the default). The ▾ (only where `showSaveFilePicker` exists,
+  Chrome/Edge) → "Save as…": native Save As dialog, `id: "statement-exports"` reopens the last
+  folder used (CSV and Excel share it). The picker opens FIRST, `produce()` builds the bytes
+  only after the user confirms (a big workbook must not outlive the click's activation
+  window); `onSave` must call `saveFile` synchronously from the click. Cancel = nothing saved,
+  no error; a refused call → falls back to the download. Browser-only, so it lives in `app/`;
+  `lib/core/verification.ts` keeps only the pure `toCsv`.
 - **Excel export**: `lib/core/excel.ts` (PURE builders: `transactionSheet`, `summarySheet`,
   `expensesSheet`, `sheetName`) + `app/excel-export.ts` (`saveWorkbook` — dynamic-imports
   `write-excel-file/browser`, maps our `XlsxSheet` to the library's `{ data, sheet, columns,

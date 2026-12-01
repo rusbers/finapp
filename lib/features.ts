@@ -187,8 +187,9 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
           "One .xlsx per result — Summary, Combined, one sheet per account and Expenses — with real dates and amounts (sortable, summable, shown as 10000.00) and a frozen header.",
       },
       {
-        name: "Save As",
-        description: "Exports open a Save As dialog so you choose the folder; it reopens where you last saved.",
+        name: "Download or Save as",
+        description:
+          "Download buttons save straight to your browser's Downloads, ready to open from there; the ▾ next to each one offers Save as… to choose the folder (it reopens where you last saved — such files don't appear in the Downloads list).",
       },
     ],
   },

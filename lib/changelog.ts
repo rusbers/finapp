@@ -23,6 +23,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Copy to clipboard now reminds you to paste into Excel with Ctrl+Shift+V (on hover, and in the confirmation), which keeps your sheet's own formatting.",
       "Expenses charged with a rounded amount (e.g. receipt 39.98, bank 40.00 — up to 5 cents off) are now found, flagged TBC with the reason \"rounding\".",
       "Expenses whose amount was lowered below the receipt (e.g. diesel receipt 100.00, 20.00 of personal items removed → expense 80.00) are now found when the supplier and date match, flagged TBC with the reason \"partial receipt\" — an expense LARGER than the bank charge is still not matched.",
+      "Partial-receipt matches are now much stricter (the bank line must carry the supplier's brand, not just a town name; no ATM withdrawals; the bank must post 0–3 days after the receipt; at most a quarter of the charge left unclaimed) — on a real client this cut wrong partial matches from 18 to 4 while keeping every genuine one.",
       "The expense report has a new Matched amount column (after the bank description — on screen, in the CSV and in Excel) showing the bank debit each expense matched, so a rounding or partial-receipt difference is visible at a glance.",
       "In the exported expense report, the TBC column now shows only TRUE (match to confirm) or blank — FALSE is gone.",
     ],

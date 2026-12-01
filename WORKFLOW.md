@@ -516,9 +516,14 @@ gets a SECOND pass that accepts a debit within ±`ROUNDING_TOLERANCE_CENTS` (5) 
 the charge (receipt 39.98, bank 40.00); same name + date rules, closest amount wins, always TBC with
 reason "rounding: bank charged 40.00, receipt 39.98". Two passes so a rounding match never takes a
 debit that is another expense's exact match. **Partial receipts**: a THIRD pass, for expenses still not
-found, accepts a debit LARGER than the expense (beyond the ±5c band, no upper limit) — the expense tool's
+found, accepts a debit LARGER than the expense (beyond the ±5c band) — the expense tool's
 admins lower a receipt's gross to strip personal items (diesel 100.00, 20.00 cigarettes removed → expense
-80.00, bank still 100.00). Same name + date rules (±7, late-payment terms); the CLOSEST DATE wins (then
+80.00, bank still 100.00). STRICTER rules than the other passes (`partialCandidateOk`), calibrated on a
+real client's receipt photos where the loose name + ±7-day rules got 18 of 24 wrong: the supplier's BRAND
+word (first non-stopword, apostrophes removed) equal to a bank word or truncated by it (≥4), or an alias;
+not an ATM withdrawal; posted 0–3 days AFTER the receipt (late-payment terms kept); unclaimed part ≤ 25%
+of the debit (`PARTIAL_MAX_UNCLAIMED_SHARE`). Result: 6/6 genuine kept, wrong 18 → 4 (same merchant the
+next day — only reading the receipt's card amount could tell). The CLOSEST DATE wins (then
 the smallest difference — the stripped amount is unknown, so a smaller gap proves nothing); always TBC
 "partial receipt: bank charged 100.00, expense 80.00 (20.00 not claimed)". Never the other way: an
 expense LARGER than the debit stays not found. Last pass, so it never takes another expense's exact or

@@ -34,9 +34,19 @@ export const ROUNDING_TOLERANCE_CENTS = 5
 /* PARTIAL RECEIPTS: the expense tool's admins sometimes LOWER an expense's gross to strip
  * personal items (diesel receipt 100.00, 20.00 of cigarettes removed → expense 80.00), while
  * the bank still shows the full 100.00. In a THIRD pass, an expense still not found may match
- * a debit LARGER than it (beyond the rounding band; no upper limit — user decision) with the
- * same supplier-name + date-window rules. Always TBC ("partial receipt: …"). Never the other
- * way round: an expense LARGER than the debit is not a stripped receipt and stays not found. */
+ * a debit LARGER than it (beyond the rounding band). Always TBC ("partial receipt: …"). Never
+ * the other way round: an expense LARGER than the debit stays not found.
+ *
+ * Without the amount as an anchor, the name + ±7-day rules alone were far too loose: checked
+ * against the receipt photos of a real client, 18 of 24 partial matches were WRONG (place words
+ * — "Spar / Inver Charleville" ↔ "DUNNES CHARLEV"; prefixes of longer words — "Petro" ↔
+ * "PETROLEU"; ATM withdrawals; debits a week away; 15 claimed of a 50 debit). So a partial
+ * candidate must ALSO pass `partialCandidateOk`: the supplier's BRAND word (its first
+ * meaningful word) in the bank line, not an ATM withdrawal, posted 0–`TBC_MAX_LAG_DAYS` days
+ * AFTER the receipt, and an unclaimed part ≤ `PARTIAL_MAX_UNCLAIMED_SHARE` of the debit (the
+ * 6 genuine cases: 1–3 days, ≤ 20%). Measured: all 6 kept, wrong 18 → 4; the 4 left are the
+ * same merchant the next day — indistinguishable without reading the receipt. */
+export const PARTIAL_MAX_UNCLAIMED_SHARE = 0.25
 
 /** Marker category stamped on a debit matched to an expense. Deliberately NOT a member of
  * `CATEGORIES` (categorization.ts) — it marks provenance, not a kind of spending. Exported
@@ -396,6 +406,52 @@ export function supplierMatches(
   )
 }
 
+// --- Partial receipts: the stricter rules (see PARTIAL_MAX_UNCLAIMED_SHARE) ----------
+
+/** Lowercased words with apostrophes REMOVED first, so "Daly's" → "dalys" (as the bank
+ * writes it, "DALYS SUPERVAL") rather than "daly" + "s". */
+function brandWords(text: string): string[] {
+  return wordsOf((text || "").replace(/['’]/g, ""))
+}
+
+/** Does the bank line carry the supplier's BRAND — its first meaningful word (not a
+ * `NAME_STOPWORDS` word, ≥ 2 chars)? Either the same word, or the bank's truncation of it
+ * (≥ 4 chars: "SUPERVAL" for "supervalu"). Stricter than `nameMatches` on purpose: any later
+ * word is often a PLACE ("Spar / Inver Charleville" must not match "DUNNES CHARLEV"), and a
+ * bank word LONGER than the brand is another name ("petro" ≠ "PETROLEU"). */
+function brandMatches(supplier: string, description: string): boolean {
+  const brand = brandWords(supplier).find((w) => w.length >= 2 && !NAME_STOPWORDS.has(w))
+  if (!brand) return false
+  return brandWords(description).some((d) => d === brand || (d.length >= 4 && brand.startsWith(d)))
+}
+
+/** A cash withdrawal is never the card payment of a receipt. */
+function isAtmWithdrawal(description: string): boolean {
+  return /^\s*atm\b/i.test(description || "")
+}
+
+/** Every extra rule a PARTIAL candidate must pass (on top of: unused, larger than the
+ * expense beyond the rounding band). A late-payment supplier keeps its own after-window. */
+function partialCandidateOk(
+  expense: Expense,
+  tx: Transaction,
+  term: PaymentTerm | undefined,
+  aliases: SupplierAlias[],
+): boolean {
+  const debitCents = toCents(tx.debit ?? 0)
+  const unclaimed = debitCents - expense.amountCents
+  const maxAfter = term ? Math.max(TBC_MAX_LAG_DAYS, term.maxDaysAfter) : TBC_MAX_LAG_DAYS
+  const aliasHit = aliases.some(
+    (a) => nameMatches(a.supplier, expense.supplier) && a.bank.some((b) => bankPhraseIn(b, tx.description)),
+  )
+  return (
+    !isAtmWithdrawal(tx.description) &&
+    withinRange(expense.date, tx.date, 0, maxAfter) &&
+    unclaimed <= debitCents * PARTIAL_MAX_UNCLAIMED_SHARE &&
+    (brandMatches(expense.supplier, tx.description) || aliasHit)
+  )
+}
+
 /** Of several in-window candidates, prefer the smallest amount difference (only differs on
  * the rounding pass), then one whose description contains the supplier, then the closest
  * date, then a deterministic order. With `preferDate` (the partial-receipt pass) the closest
@@ -479,8 +535,10 @@ export function matchExpenses(
       .filter(
         (e) =>
           !used.has(e) &&
-          withinRange(expense.date, e.tx.date, windowDays, daysAfter) &&
-          supplierMatches(expense.supplier, e.tx.description, aliases),
+          (kind === "partial"
+            ? partialCandidateOk(expense, e.tx, term, aliases)
+            : withinRange(expense.date, e.tx.date, windowDays, daysAfter) &&
+              supplierMatches(expense.supplier, e.tx.description, aliases)),
       )
     if (candidates.length === 0) return
     const best = pickBest(expense, candidates, kind === "partial")

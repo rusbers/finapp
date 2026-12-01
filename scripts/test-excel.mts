@@ -173,6 +173,7 @@ check("money format is 0.00 (no thousands separator)", MONEY_FORMAT === "0.00")
   check("html: money cells styled 0.00", cells[1][col("Debit")].style.includes('mso-number-format:"0\\.00"') && cells[1][col("Balance")].style.includes("mso-number-format") && cells[2][col("Credit")].style.includes("mso-number-format"))
   check("html: money values as plain 10000.00 / 12345.60 / 45.20", cells[1][col("Debit")].text === "10000.00" && cells[1][col("Balance")].text === "12345.60" && cells[2][col("Credit")].text === "45.20")
   check("html: blank money cells unstyled", cells[1][col("Credit")].style === "" && cells[2][col("Debit")].style === "" && cells[2][col("Balance")].style === "")
+  check("html: cells set to no-wrap, 11pt (clean plain Ctrl+V in Excel)", /<style>[^<]*td\{[^}]*white-space:nowrap[^}]*font-size:11pt/.test(html))
   check("html: other columns unstyled", cells[1][col("Date")].style === "" && cells[1][col("#")].style === "")
 }
 

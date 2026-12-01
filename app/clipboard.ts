@@ -11,6 +11,10 @@
  * - text/html: the same table as HTML, which Excel prefers when present. Debit / Credit /
  *   Balance cells carry Excel's `mso-number-format:"0.00"`, so they paste as NUMBERS shown
  *   as 10000.00 / 45.20 — plain text would land in General format (10000, 45.2).
+ *   A `<style>` block sets every cell to `white-space:nowrap` and 11pt: without it Excel's
+ *   plain Ctrl+V applies its HTML defaults — Wrap Text ON (tall rows, broken text) and a
+ *   bigger font (which also pushed dates to ####). It is a style BLOCK, not inline, so each
+ *   cell's own style stays just the money format.
  *
  * Browser-only code — it lives in `app/`, not in the framework-agnostic `lib/core/`.
  */
@@ -32,6 +36,9 @@ const MONEY_STYLE = `mso-number-format:"0\\.00"`
 const escapeHtml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
 
+/** Applied to every cell: no Wrap Text, Excel's default 11pt (see the header comment). */
+const TABLE_CSS = "td{white-space:nowrap;font-size:11pt;}"
+
 /** Our comma CSV → an HTML table for Excel: header row plain, money cells styled. */
 export function csvToHtmlTable(csv: string): string {
   const [header = [], ...rows] = parseCsvRows(csv)
@@ -47,7 +54,7 @@ export function csvToHtmlTable(csv: string): string {
       .join("") +
     "</tr>"
   return (
-    `<html><head><meta charset="utf-8"></head><body><table>` +
+    `<html><head><meta charset="utf-8"><style>${TABLE_CSS}</style></head><body><table>` +
     [tr(header, true), ...rows.map((r) => tr(r, false))].join("") +
     `</table></body></html>`
   )

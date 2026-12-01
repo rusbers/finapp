@@ -257,15 +257,36 @@ check("parse: no link column -> link undefined", parsed[0].link === undefined)
   check("partial: debit tagged 'Expenses TBC'", up[0].tx.category === EXPENSE_TBC_CATEGORY)
   check("partial: expense LARGER than the debit is not found", !matchExpenses([exp("120.00")], [entry(100)]).matches[0].found)
   check("partial: still requires the supplier name", !matchExpenses([exp("80.00")], [entry(100, "2025-06-10", "POS TESCO")]).matches[0].found)
-  check("partial: still requires the date window", !matchExpenses([exp("80.00")], [entry(100, "2025-06-18")]).matches[0].found)
-  check("partial: ±7 days still accepted", matchExpenses([exp("80.00")], [entry(100, "2025-06-17")]).matches[0].found)
+  // Stricter rules, calibrated on a real client's receipts (see PARTIAL_MAX_UNCLAIMED_SHARE).
+  check("partial: 0-3 days AFTER the receipt accepted", matchExpenses([exp("80.00")], [entry(100, "2025-06-13")]).matches[0].found)
+  check("partial: 4 days after rejected", !matchExpenses([exp("80.00")], [entry(100, "2025-06-14")]).matches[0].found)
+  check("partial: posted BEFORE the receipt rejected", !matchExpenses([exp("80.00")], [entry(100, "2025-06-09")]).matches[0].found)
+  check("partial: unclaimed 25% accepted", matchExpenses([exp("75.00")], [entry(100)]).matches[0].found)
+  check("partial: unclaimed 30% rejected", !matchExpenses([exp("70.00")], [entry(100)]).matches[0].found)
+  check("partial: ATM withdrawal rejected", !matchExpenses([exp("129.00", "Charleville Park Hotel")], [entry(150, "2025-06-10", "ATM CHARLEVILLE")]).matches[0].found)
+  check(
+    "partial: a PLACE word alone is not enough",
+    !matchExpenses([exp("96.06", "Inver Charleville (Spar)")], [entry(104.97, "2025-06-10", "VDC-DUNNES CHARLEV")]).matches[0].found,
+  )
+  check(
+    "partial: a longer bank word is another name (petro vs PETROLEU)",
+    !matchExpenses([exp("140.00", "Petro Gas Group Ltd. T/A Applegreen")], [entry(150.83, "2025-06-10", "VDP-AMBER PETROLEU")]).matches[0].found,
+  )
+  check(
+    "partial: brand with apostrophe + bank truncation (Daly's SuperValu / DALYS SUPERVAL)",
+    matchExpenses([exp("88.03", "Daly's SuperValu")], [entry(91.33, "2025-06-11", "VDP-DALYS SUPERVAL")]).matches[0].found,
+  )
+  check(
+    "partial: real genuine case (Inver Service Station / INVER MALLOW)",
+    matchExpenses([exp("95.22", "Inver Service Station Spar")], [entry(103.72, "2025-06-11", "VDP-INVER MALLOW")]).matches[0].found,
+  )
   const exactWins = matchExpenses([exp("80.00")], [entry(100), entry(80, "2025-06-12")])
   check("partial: an exact debit is preferred", exactWins.matches[0].matchedAmount === 80 && exactWins.matches[0].tbc === false)
   check("partial: a rounding debit is preferred", matchExpenses([exp("80.00")], [entry(100), entry(80.02)]).matches[0].matchedAmount === 80.02)
   // Expense A (80) comes first; expense B (100) is the exact match of the only 100 debit.
   const steal = matchExpenses([exp("80.00"), exp("100.00")], [entry(100)])
   check("partial: never steals a later expense's exact match", steal.matches[1].found && steal.matches[1].tbc === false && !steal.matches[0].found)
-  const closest = matchExpenses([exp("80.00")], [entry(95, "2025-06-15"), entry(100)])
+  const closest = matchExpenses([exp("80.00")], [entry(95, "2025-06-13"), entry(100)])
   check("partial: closest DATE picked, not closest amount", closest.matches[0].matchedAmount === 100)
   check("partial: several candidates noted", closest.matches[0].tbcReasons?.[1] === "2 possible debits — closest date picked")
 }

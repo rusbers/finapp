@@ -17,6 +17,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-01",
+    title: "Paste tip for Copy to clipboard",
+    items: [
+      "Copy to clipboard now reminds you to paste into Excel with Ctrl+Shift+V (on hover, and in the confirmation), which keeps your sheet's own formatting.",
+    ],
+  },
+  {
     date: "2026-11-30",
     title: "Paste expenses with PDF statements, simpler expense report",
     items: [

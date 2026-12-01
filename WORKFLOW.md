@@ -467,7 +467,11 @@ larger attempt with transfer matching + badges was reverted by the user.)
   after it). Tab-separated with the header row, to paste into Excel. Same rows as the
   download (Financial period); column filters / sort are ignored on purpose. Also an HTML
   flavour (`csvToHtmlTable`, `mso-number-format` 0.00 on Debit/Credit/Balance) so Excel
-  pastes amounts as 10000.00 numbers, not General 10000.
+  pastes amounts as 10000.00 numbers, not General 10000. The button's tooltip (`copyHint`)
+  and its "Copied ✓ — paste with Ctrl+Shift+V" label tell the user to paste with
+  **Ctrl+Shift+V**: in their Excel a plain Ctrl+V pastes the HTML and restyles the cells
+  (bigger font, wrapped, tall rows); Ctrl+Shift+V keeps the sheet's own formatting (round
+  amounts then show 24, not 24.00 — accepted by the user).
 - **Exports = Save As dialog**: all "Download CSV" / "Download Excel" buttons call
   `saveFile(fileName, kind, produce)` (`app/save-file.ts`). With the File System Access API
   (Chrome/Edge) it opens a native Save As dialog — the user picks the folder/name, and

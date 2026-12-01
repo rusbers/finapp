@@ -1017,7 +1017,11 @@ pdfjs-dist`): for the target banks, reading the PDF's text positions (x/y) and
   shown 10000.00 / 45.20 (plain text lands in General: 10000, 45.2; verified in real Excel via
   COM). Written through a synchronous `execCommand("copy")` + our own `copy` listener, since
   the async Clipboard API may sanitize the HTML; fallback `writeText` (plain only). The app's
-  own Ctrl+V re-import reads text/plain, so it is unaffected.
+  own Ctrl+V re-import reads text/plain, so it is unaffected. **The button tells the user to
+  paste with Ctrl+Shift+V** (tooltip `copyHint` + the "Copied ✓ — paste with Ctrl+Shift+V"
+  label): in the user's real Excel a plain Ctrl+V pastes the HTML flavour and restyles the
+  cells (bigger font, wrapped text, tall rows), which they don't want; Ctrl+Shift+V pastes the
+  values in the sheet's own formatting (round amounts then show as 24, not 24.00 — accepted).
 - **Exports open a Save As dialog** (`app/save-file.ts`): every "Download CSV" / "Download
   Excel" button (transaction tables, per-account/consolidated tables, expenses report,
   workbook) goes through ONE helper, `saveFile(fileName, kind, produce)`. Where the browser

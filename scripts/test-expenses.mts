@@ -155,7 +155,7 @@ check("parse: no link column -> link undefined", parsed[0].link === undefined)
     "export: appends Found + TBC + TBC reason + Matched account/date/description/amount + Source (no Days)",
     head.endsWith("Found,TBC,TBC reason,Matched account,Matched date,Matched description,Matched amount,Source") && !head.includes("Days"),
   )
-  check("export: a certain match has TBC FALSE, not-found has it empty", csv.includes(",found,FALSE,,") && csv.includes(",not found,,,"))
+  check("export: a certain match and a not-found both have TBC empty (no FALSE)", csv.includes(",found,,,") && !csv.includes("FALSE") && csv.includes(",not found,,,"))
   check("export: preserves a VAT value in a data row", csv.includes(",5.62,") && csv.includes(",10.38,"))
   check("export: found/not found rows", csv.includes(",found,") && csv.includes(",not found,"))
   check("export: carries the matched bank description", csv.includes("POS CIRCLE K CLONTARF"))

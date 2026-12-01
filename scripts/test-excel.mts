@@ -112,7 +112,7 @@ check("expenses: header = CSV header (original columns + 8 appended)", ex.rows[0
 check("expenses: original cells verbatim as text", ex.rows[1].slice(0, 7).join("|") === "Screwfix|Drill|Tools|01/03/2024|99.99|23%|https://x/1")
 check("expenses: Source appended", ex.rows[1][exHeader.length - 1] === "boi.pdf, page 3")
 check("expenses: short row padded, not-found Source blank", ex.rows[2][6] === "" && ex.rows[2][exHeader.length - 1] === "" && ex.rows[2][7] === "not found" && ex.rows[2][8] === "")
-check("expenses: TBC FALSE for a certain match", ex.rows[1][8] === "FALSE")
+check("expenses: TBC blank for a certain match", ex.rows[1][8] === "")
 check("expenses: every sheet row equals the CSV row", ex.rows.slice(1).every((r, i) => r.map((c) => String(c ?? "")).join("|") === exRows[i].join("|")))
 check("expensesReportToCsv still = header + rows joined", expensesReportToCsv(report).split("\n").length === 3 && expensesReportToCsv(report).startsWith("Supplier,Description,Category,Date,Amount,VAT,Link,Found,"))
 

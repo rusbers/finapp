@@ -564,8 +564,8 @@ function tbcReasonsFor(gap: number | undefined, candidateCount: number, latePaye
 
 /**
  * Export the ORIGINAL expenses.csv verbatim (every column, incl. VAT and the link column
- * under its own original name) with eight columns appended: Found, TBC (TRUE/FALSE for a
- * found match, empty when not found), TBC reason, Matched account, Matched date, Matched
+ * under its own original name) with eight columns appended: Found, TBC (TRUE for a found
+ * match to confirm, empty otherwise), TBC reason, Matched account, Matched date, Matched
  * description (the bank line it matched), Matched amount (the debit's amount), Source (file + page of the matched debit). The source rows/columns are never mutated, except that a
  * source column already named like a report column (a previous report fed back in) is
  * overwritten in place rather than duplicated (see `expensesReportRows`). (The single
@@ -655,7 +655,7 @@ export function expensesReportRows(report: ExpenseReport): {
         : ""
     const values: Record<ReportColumn, string> = {
       Found: m.found ? "found" : "not found",
-      TBC: m.found ? (m.tbc ? "TRUE" : "FALSE") : "", // not-found rows aren't a match to confirm
+      TBC: m.found && m.tbc ? "TRUE" : "", // only matches to confirm are marked; everything else stays blank
       "TBC reason": (m.tbcReasons ?? []).join("; "),
       "Matched account": m.matchedAccount ?? "",
       "Matched date": m.matchedDate ?? "",

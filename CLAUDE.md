@@ -874,7 +874,7 @@ pdfjs-dist`): for the target banks, reading the PDF's text positions (x/y) and
   dropped, `RETIRED_COLUMNS`). **TBC ("to be confirmed")** flags a FOUND match worth a second look — the bank
   posted before the receipt, more than `TBC_MAX_LAG_DAYS` (3) after it, the amount differs by a few cents (rounding pass), the expense is smaller than the debit (partial receipt), or several debits passed all
   rules and the closest was picked (`tbcReasonsFor` in expenses.ts; calibrated: 216/220 real matches
-  post 0–3 days later → 4 flagged). TRUE/FALSE for found rows, empty for not-found; the reason is
+  post 0–3 days later → 4 flagged). TRUE for a found match to confirm, empty otherwise (no FALSE — user decision 2026-12-01); the reason is
   plain words. On screen: a TBC column ("Yes", reason on hover) and the summary adds "· N to
   confirm" (the verdict is ✓ only when all found AND none TBC). Name strength and alias matches are
   deliberately NOT flagged (account and date stay SEPARATE columns in the export, for spreadsheet use; the

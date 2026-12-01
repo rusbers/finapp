@@ -24,6 +24,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Expenses charged with a rounded amount (e.g. receipt 39.98, bank 40.00 — up to 5 cents off) are now found, flagged TBC with the reason \"rounding\".",
       "Expenses whose amount was lowered below the receipt (e.g. diesel receipt 100.00, 20.00 of personal items removed → expense 80.00) are now found when the supplier and date match, flagged TBC with the reason \"partial receipt\" — an expense LARGER than the bank charge is still not matched.",
       "The expense report has a new Matched amount column (after the bank description — on screen, in the CSV and in Excel) showing the bank debit each expense matched, so a rounding or partial-receipt difference is visible at a glance.",
+      "In the exported expense report, the TBC column now shows only TRUE (match to confirm) or blank — FALSE is gone.",
     ],
   },
   {

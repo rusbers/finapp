@@ -160,12 +160,12 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       {
         name: "Match an expenses file",
         description:
-          "Upload an expenses file — CSV or Excel (supplier, date, amount…) — alongside the statements, or paste the expense rows straight from Excel with Ctrl+V; each expense is matched to a statement debit by exact amount, supplier name and a date within 7 days. Suppliers the bank shows under another name (e.g. CSS LTD ↔ CITYSAWSERVICE) are linked by a built-in alias list, and suppliers paid well after their invoice (e.g. eFlow, up to 25 days) by a late-payment list — those matches are flagged TBC.",
+          "Upload an expenses file — CSV or Excel (supplier, date, amount…) — alongside the statements, or paste the expense rows straight from Excel with Ctrl+V; each expense is matched to a statement debit by exact amount, supplier name and a date within 7 days. Suppliers the bank shows under another name (e.g. CSS LTD ↔ CITYSAWSERVICE) are linked by a built-in alias list, and suppliers paid well after their invoice (e.g. eFlow, up to 25 days) by a late-payment list. Shops with a store-credit account (e.g. Screwfix, where a return is credited to the next purchase) are matched even when the bank charged less than the receipt — those matches are flagged TBC.",
       },
       {
         name: "Found / not-found report",
         description:
-          "For each expense: whether it was found, on which account and date, how many days after (or before) the expense date the bank posted it, the bank's description and the amount actually debited — so a match is reviewable without opening the PDF. Matches worth a second look (an unusual date gap, a charge rounded by a few cents, an expense lower than the bank charge because personal items were removed from the receipt, or several possible debits) are flagged TBC with the reason. Unmatched expenses are the list to review.",
+          "For each expense: whether it was found, on which account and date, how many days after (or before) the expense date the bank posted it, the bank's description and the amount actually debited — so a match is reviewable without opening the PDF. Matches worth a second look (an unusual date gap, a charge rounded by a few cents, an expense lower than the bank charge because personal items were removed from the receipt, a Screwfix receipt partly paid from store credit, or several possible debits) are flagged TBC with the reason. Unmatched expenses are the list to review.",
       },
       {
         name: "Report export",

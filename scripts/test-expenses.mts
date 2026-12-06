@@ -290,6 +290,44 @@ check("parse: no link column -> link undefined", parsed[0].link === undefined)
   check("partial: closest DATE picked, not closest amount", closest.matches[0].matchedAmount === 100)
   check("partial: several candidates noted", closest.matches[0].tbcReasons?.[1] === "2 possible debits — closest date picked")
 }
+// Store credit (Screwfix): a return goes to the shop's credit account, the next purchase spends
+// it and the card pays only the difference — the bank shows LESS than the receipt. Found,
+// always TBC — only for a supplier listed in supplier-store-credit.ts.
+{
+  const exp = (amount: string, supplier = "Screwfix", date = "2025-11-12") =>
+    parseExpensesCsv(`"Supplier","Category","Date","Amount"\n"${supplier}","Tools","${date}","${amount}"`)[0]
+  const entry = (amount: number, date = "2025-11-12", desc = "VDC-SCREWFIX IRELA"): MatchEntry => ({ tx: tx(date, amount, desc) })
+  const up = [entry(13.85)]
+  const r = matchExpenses([exp("16.95")], up)
+  check("store credit: 16.95 receipt matches a 13.85 Screwfix debit", r.matches[0].found && r.matches[0].matchedAmount === 13.85)
+  check(
+    "store credit: TBC with both amounts + the credit part",
+    r.matches[0].tbc === true &&
+      r.matches[0].tbcReasons?.[0] === "store credit: bank charged 13.85, receipt 16.95 (3.10 from store credit)",
+  )
+  check("store credit: debit tagged 'Expenses TBC'", up[0].tx.category === EXPENSE_TBC_CATEGORY)
+  check("store credit: 3 days AFTER the receipt accepted", matchExpenses([exp("16.95")], [entry(13.85, "2025-11-15")]).matches[0].found)
+  check("store credit: 4 days after rejected", !matchExpenses([exp("16.95")], [entry(13.85, "2025-11-16")]).matches[0].found)
+  check("store credit: posted BEFORE the receipt rejected", !matchExpenses([exp("16.95")], [entry(13.85, "2025-11-11")]).matches[0].found)
+  check(
+    "store credit: a supplier NOT listed stays not found",
+    !matchExpenses([exp("16.95", "Woodies")], [entry(13.85, "2025-11-12", "POS WOODIES CORK")]).matches[0].found,
+  )
+  check("store credit: still requires the brand", !matchExpenses([exp("16.95")], [entry(13.85, "2025-11-12", "POS TESCO")]).matches[0].found)
+  check("store credit: ATM withdrawal rejected", !matchExpenses([exp("16.95")], [entry(10, "2025-11-12", "ATM SCREWFIX")]).matches[0].found)
+  const exactWins = matchExpenses([exp("16.95")], [entry(13.85), entry(16.95, "2025-11-13")])
+  check("store credit: an exact debit is preferred", exactWins.matches[0].matchedAmount === 16.95 && exactWins.matches[0].tbc === false)
+  const rounding = matchExpenses([exp("16.95")], [entry(16.92)])
+  check("store credit: 3 cents less is rounding, not store credit", rounding.matches[0].tbcReasons?.[0]?.startsWith("rounding:") === true)
+  // The real client-1 case: the 16.95 receipt comes FIRST; the only 13.85 debit is the exact
+  // match of the 13.85 receipt of the day before — it must stay with that one.
+  const steal = matchExpenses([exp("16.95"), exp("13.85", "Screwfix", "2025-11-11")], [entry(13.85)])
+  check("store credit: never steals another expense's exact match", steal.matches[1].found && steal.matches[1].tbc === false && !steal.matches[0].found)
+  const closest = matchExpenses([exp("16.95")], [entry(10, "2025-11-14"), entry(13.85, "2025-11-13")])
+  check("store credit: closest DATE picked", closest.matches[0].matchedAmount === 13.85)
+  check("store credit: several candidates noted", closest.matches[0].tbcReasons?.[1] === "2 possible debits — closest date picked")
+  check("store credit: an empty list disables it", !matchExpenses([exp("16.95")], [entry(13.85)], { storeCredit: [] }).matches[0].found)
+}
 
 // --- Fuzzy supplier-name matcher + NAME-REQUIRED matching -----------------
 console.log("\n# Fuzzy name matcher + name-required matching")
@@ -381,16 +419,17 @@ check("name: but the real brand still matches", nameMatches("Screwfix Ireland Lt
   const r = matchExpenses([exp], [{ tx: tx("2025-06-10", 50.0, "Transfer to JOHN SMITH") }])
   check("match: exact amount but NO name -> not found", r.matches[0].found === false)
 }
-// Name present but the amount differs: an expense LARGER than the debit -> NOT found; a
-// SMALLER one is a partial receipt (personal items stripped) -> found, TBC.
+// Name present but the amount differs: an expense LARGER than the debit -> NOT found (unless the
+// supplier is a store-credit shop — Screwfix, tested above); a SMALLER one is a partial receipt
+// (personal items stripped) -> found, TBC.
 {
   const [exp] = parseExpensesCsv(
     `"Supplier","Description","Category","Date","Amount"
-"Screwfix","tools","X","2025-06-10","50.00"`,
+"Woodies","tools","X","2025-06-10","50.00"`,
   )
-  const r = matchExpenses([exp], [{ tx: tx("2025-06-11", 48.0, "POS SCREWFIX IE") }])
+  const r = matchExpenses([exp], [{ tx: tx("2025-06-11", 48.0, "POS WOODIES CORK") }])
   check("match: name present, expense larger than debit -> not found", r.matches[0].found === false)
-  const p = matchExpenses([exp], [{ tx: tx("2025-06-11", 52.0, "POS SCREWFIX IE") }])
+  const p = matchExpenses([exp], [{ tx: tx("2025-06-11", 52.0, "POS WOODIES CORK") }])
   check("match: name present, expense smaller than debit -> found TBC", p.matches[0].found && p.matches[0].tbc === true)
 }
 // Exact amount + name but OUTSIDE the ±7-day window -> NOT found.

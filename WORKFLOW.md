@@ -539,9 +539,20 @@ not an ATM withdrawal; posted 0–3 days AFTER the receipt (late-payment terms k
 of the debit (`PARTIAL_MAX_UNCLAIMED_SHARE`). Result: 6/6 genuine kept, wrong 18 → 4 (same merchant the
 next day — only reading the receipt's card amount could tell). The CLOSEST DATE wins (then
 the smallest difference — the stripped amount is unknown, so a smaller gap proves nothing); always TBC
-"partial receipt: bank charged 100.00, expense 80.00 (20.00 not claimed)". Never the other way: an
-expense LARGER than the debit stays not found. Last pass, so it never takes another expense's exact or
-rounding debit. **The name is REQUIRED** on purpose —
+"partial receipt: bank charged 100.00, expense 80.00 (20.00 not claimed)". Never the other way (an
+expense LARGER than the debit) — except via the store-credit pass below. Runs after exact and
+rounding, so it never takes another expense's exact or rounding debit. **Store credit**: a FOURTH and
+last pass, ONLY for a supplier listed in `lib/core/supplier-store-credit.ts` (developer-maintained;
+Screwfix). Such a shop credits a RETURN to the customer's credit account; the next purchase spends it
+and the card pays only the difference, so the bank shows LESS than the receipt. An expense still not
+found may match a debit SMALLER than it (beyond the ±5c band) when `storeCreditCandidateOk` holds: brand
+word or alias in the bank line, not an ATM withdrawal, posted 0–3 days AFTER the receipt (every real
+Screwfix match is +1…+3); no cap on the share paid from credit. Closest date wins; always TBC "store
+credit: bank charged 13.85, receipt 16.95 (3.10 from store credit)". Being last, it never takes another
+expense's exact/rounding/partial debit — real client 1 has exactly that trap (a 16.95 receipt next to the
+13.85 debit that is the 13.85 receipt's exact match). A purchase paid entirely from credit has no debit
+and stays not found. On the 5 real clients it adds 0 matches today (all nearby Screwfix debits are
+already exact matches); it is for future cases. **The name is REQUIRED** on purpose —
 an exact-amount debit alone produces coincidental false matches (a €X expense hitting an unrelated €X
 transfer / ATM / a different merchant at the same amount); requiring the name removes those (measured:
 6 wrong exact matches eliminated on the real case, and it recovered real ones the old rule missed, e.g.
@@ -588,7 +599,7 @@ shown on screen.
 **CSV export (`expensesReportToCsv`) reproduces the original expenses.csv verbatim** (all columns
 incl. VAT + the link column under its own name) and appends Found · TBC · TBC reason · Days difference · Matched account · Matched date ·
 Matched description · Matched amount · Source (TBC = a found match to double-check: bank posted before the receipt,
->3 days after it, several possible debits, a ±5c rounding match, or a partial receipt — see `tbcReasonsFor`) — account/date stay separate columns in the export (the single
+>3 days after it, several possible debits, a ±5c rounding match, a partial receipt, or a store-credit match — see `tbcReasonsFor`) — account/date stay separate columns in the export (the single
 "Matched" cell is UI-only);
 nothing in the source is mutated (`Expense.raw`/`Expense.rawHeader` carry the original cells/header
 to the client). An optional **"Links"** column (short UI header) appears ON SCREEN only when the

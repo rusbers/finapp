@@ -4,7 +4,10 @@
  *
  * For each expense we look for a debit whose amount matches to the cent within a
  * small date window (card postings can lag the receipt date by a few days); failing that,
- * within ±5 cents (a merchant that rounded the charge — flagged TBC). A
+ * within ±5 cents (a merchant that rounded the charge — flagged TBC); then a debit LARGER
+ * than the expense (a receipt whose personal items were removed — TBC); then, only for
+ * store-credit suppliers (Screwfix), a debit SMALLER than the expense (part paid from the
+ * shop's credit account — TBC). A
  * matched transaction is tagged `category = EXPENSE_CATEGORY`; the returned report
  * lists every expense with a found / not-found flag (and where it matched), so an
  * accountant can see which expenses are missing from the bank.
@@ -18,6 +21,7 @@ import { toCents } from "./reconciliation"
 import { csvCell } from "./verification"
 import { SUPPLIER_ALIASES, type SupplierAlias } from "./supplier-aliases"
 import { SUPPLIER_PAYMENT_TERMS, type PaymentTerm } from "./supplier-payment-terms"
+import { SUPPLIER_STORE_CREDIT, type StoreCreditSupplier } from "./supplier-store-credit"
 import { mainDescription } from "./description"
 
 /**
@@ -59,6 +63,19 @@ export const ROUNDING_TOLERANCE_CENTS = 5
  * 6 genuine cases: 1–3 days, ≤ 20%). Measured: all 6 kept, wrong 18 → 4; the 4 left are the
  * same merchant the next day — indistinguishable without reading the receipt. */
 export const PARTIAL_MAX_UNCLAIMED_SHARE = 0.25
+
+/* STORE CREDIT: some shops (Screwfix) credit a RETURN to a customer credit account instead of
+ * the card, and the next purchase spends that credit first — the card pays only the
+ * difference, so the bank shows LESS than the receipt. For a supplier listed in
+ * `supplier-store-credit.ts`, a FOURTH pass (after partial receipts) may match an expense still
+ * not found to a debit SMALLER than it (beyond the rounding band). `storeCreditCandidateOk`:
+ * the supplier's brand (or an alias) in the bank line, not an ATM withdrawal, posted
+ * 0–`TBC_MAX_LAG_DAYS` days AFTER the receipt (the card payment is part of the same purchase;
+ * every real Screwfix match posts +1…+3). No cap on the share paid from credit — any part can
+ * be. The closest date wins; always TBC ("store credit: bank charged 13.85, receipt 16.95
+ * (3.10 from store credit)"). Last pass, so it never takes a debit that is another expense's
+ * exact, rounding or partial match (real case: a 16.95 receipt must not take the 13.85 debit
+ * that is the exact match of the 13.85 receipt the day before). */
 
 /** Marker category stamped on a debit matched to an expense. Deliberately NOT a member of
  * `CATEGORIES` (categorization.ts) — it marks provenance, not a kind of spending. Exported
@@ -248,6 +265,11 @@ function withinRange(expenseDate: string, txDate: string, daysBefore: number, da
 /** The late-payment entry for this expense's supplier, if listed (fuzzy name match). */
 function paymentTermFor(supplier: string, terms: PaymentTerm[]): PaymentTerm | undefined {
   return terms.find((t) => nameMatches(t.supplier, supplier))
+}
+
+/** Is this expense's supplier a store-credit shop (supplier-store-credit.ts, fuzzy name)? */
+function hasStoreCredit(supplier: string, list: StoreCreditSupplier[]): boolean {
+  return list.some((s) => nameMatches(s.supplier, supplier))
 }
 
 /**
@@ -453,22 +475,38 @@ function partialCandidateOk(
   const debitCents = toCents(tx.debit ?? 0)
   const unclaimed = debitCents - expense.amountCents
   const maxAfter = term ? Math.max(TBC_MAX_LAG_DAYS, term.maxDaysAfter) : TBC_MAX_LAG_DAYS
-  const aliasHit = aliases.some(
-    (a) => nameMatches(a.supplier, expense.supplier) && a.bank.some((b) => bankPhraseIn(b, matchText(tx))),
-  )
   return (
     !isAtmWithdrawal(matchText(tx)) &&
     withinRange(expense.date, tx.date, 0, maxAfter) &&
     unclaimed <= debitCents * PARTIAL_MAX_UNCLAIMED_SHARE &&
-    (brandMatches(expense.supplier, matchText(tx)) || aliasHit)
+    brandOrAliasMatches(expense, tx, aliases)
   )
+}
+
+/** Every extra rule a STORE-CREDIT candidate must pass (on top of: supplier listed in
+ * supplier-store-credit.ts, unused, smaller than the expense beyond the rounding band). */
+function storeCreditCandidateOk(expense: Expense, tx: Transaction, aliases: SupplierAlias[]): boolean {
+  return (
+    !isAtmWithdrawal(matchText(tx)) &&
+    withinRange(expense.date, tx.date, 0, TBC_MAX_LAG_DAYS) &&
+    brandOrAliasMatches(expense, tx, aliases)
+  )
+}
+
+/** The strict name check of the partial and store-credit passes: the supplier's BRAND word
+ * in the bank line (`brandMatches`), or one of its developer-listed aliases. */
+function brandOrAliasMatches(expense: Expense, tx: Transaction, aliases: SupplierAlias[]): boolean {
+  const desc = matchText(tx)
+  if (brandMatches(expense.supplier, desc)) return true
+  return aliases.some((a) => nameMatches(a.supplier, expense.supplier) && a.bank.some((b) => bankPhraseIn(b, desc)))
 }
 
 /** Of several in-window candidates, prefer the smallest amount difference (only differs on
  * the rounding pass), then one whose description contains the supplier, then the closest
- * date, then a deterministic order. With `preferDate` (the partial-receipt pass) the closest
- * date comes FIRST: there the amount difference is the stripped personal part, unknown in
- * advance, so a smaller gap is no evidence — the receipt's own day is. */
+ * date, then a deterministic order. With `preferDate` (the partial-receipt and store-credit
+ * passes) the closest date comes FIRST: there the amount difference is the stripped personal
+ * part / the credit spent, unknown in advance, so a smaller gap is no evidence — the
+ * receipt's own day is. */
 function pickBest(expense: Expense, candidates: MatchEntry[], preferDate = false): MatchEntry {
   const tokens = supplierTokens(expense.supplier)
   const supplierMiss = (e: MatchEntry) => {
@@ -499,7 +537,9 @@ function pickBest(expense: Expense, candidates: MatchEntry[], preferDate = false
  * Match each expense to a statement debit. A match requires ALL THREE: the **exact**
  * cent amount (or, in a second pass for expenses still not found, within
  * ±`ROUNDING_TOLERANCE_CENTS` — always TBC "rounding"; in a third pass, a debit LARGER than
- * the expense — a receipt whose personal part was removed — always TBC "partial receipt"), the **supplier name** present in the bank description (fuzzy `nameMatches`,
+ * the expense — a receipt whose personal part was removed — always TBC "partial receipt"; in a
+ * fourth pass, only for a store-credit supplier (`supplier-store-credit.ts`), a debit SMALLER
+ * than the expense — part paid from the shop's credit account — always TBC "store credit"), the **supplier name** present in the bank description (fuzzy `nameMatches`,
  * or a developer-listed alias — `supplierMatches` / `supplier-aliases.ts`),
  * and a date **within ±windowDays** (default ±7). One-to-one; MUTATES the matched
  * transaction's `category` to `EXPENSE_CATEGORY` (or `EXPENSE_TBC_CATEGORY` when the match is
@@ -515,11 +555,17 @@ function pickBest(expense: Expense, candidates: MatchEntry[], preferDate = false
 export function matchExpenses(
   expenses: Expense[],
   entries: MatchEntry[],
-  opts: { windowDays?: number; aliases?: SupplierAlias[]; paymentTerms?: PaymentTerm[] } = {},
+  opts: {
+    windowDays?: number
+    aliases?: SupplierAlias[]
+    paymentTerms?: PaymentTerm[]
+    storeCredit?: StoreCreditSupplier[]
+  } = {},
 ): ExpenseReport {
   const windowDays = opts.windowDays ?? DEFAULT_WINDOW_DAYS
   const aliases = opts.aliases ?? SUPPLIER_ALIASES
   const paymentTerms = opts.paymentTerms ?? SUPPLIER_PAYMENT_TERMS
+  const storeCredit = opts.storeCredit ?? SUPPLIER_STORE_CREDIT
 
   // Index debit entries by their cent amount (a debit is used at most once).
   const byCents = new Map<number, MatchEntry[]>()
@@ -536,7 +582,7 @@ export function matchExpenses(
 
   // Try to match matches[i] against the debits at the given cent amounts. Same rules on
   // every pass: unused, in the date window, supplier name confirmed.
-  const tryMatch = (i: number, centsList: number[], kind: "exact" | "rounding" | "partial") => {
+  const tryMatch = (i: number, centsList: number[], kind: "exact" | "rounding" | "partial" | "store-credit") => {
     const expense = matches[i].expense
     // A late-paying supplier (supplier-payment-terms.ts) may be charged up to
     // `maxDaysAfter` days after the receipt; the BEFORE side never widens.
@@ -549,11 +595,13 @@ export function matchExpenses(
           !used.has(e) &&
           (kind === "partial"
             ? partialCandidateOk(expense, e.tx, term, aliases)
-            : withinRange(expense.date, e.tx.date, windowDays, daysAfter) &&
-              supplierMatches(expense.supplier, matchText(e.tx), aliases)),
+            : kind === "store-credit"
+              ? storeCreditCandidateOk(expense, e.tx, aliases)
+              : withinRange(expense.date, e.tx.date, windowDays, daysAfter) &&
+                supplierMatches(expense.supplier, matchText(e.tx), aliases)),
       )
     if (candidates.length === 0) return
-    const best = pickBest(expense, candidates, kind === "partial")
+    const best = pickBest(expense, candidates, kind === "partial" || kind === "store-credit")
     used.add(best)
     const gap = dayOffset(expense.date, best.tx.date)
     const bankCents = toCents(best.tx.debit ?? 0)
@@ -564,6 +612,10 @@ export function matchExpenses(
     if (kind === "partial")
       tbcReasons.unshift(
         `partial receipt: bank charged ${money(bankCents)}, expense ${money(expense.amountCents)} (${money(bankCents - expense.amountCents)} not claimed)`,
+      )
+    if (kind === "store-credit")
+      tbcReasons.unshift(
+        `store credit: bank charged ${money(bankCents)}, receipt ${money(expense.amountCents)} (${money(expense.amountCents - bankCents)} from store credit)`,
       )
     if (!best.tx.category) {
       best.tx.category = tbcReasons.length > 0 ? EXPENSE_TBC_CATEGORY : EXPENSE_CATEGORY
@@ -604,6 +656,15 @@ export function matchExpenses(
     if (m.found || m.expense.amountCents <= 0) return
     const min = m.expense.amountCents + ROUNDING_TOLERANCE_CENTS
     tryMatch(i, allCents.filter((c) => c > min), "partial")
+  })
+  // Pass 4 (store credit, see the note under PARTIAL_MAX_UNCLAIMED_SHARE): only for a
+  // store-credit supplier, a debit SMALLER than the expense, beyond the rounding band — part of
+  // the purchase was paid from the shop's credit account. Last, so it never takes a debit that
+  // is another expense's exact, rounding or partial match.
+  matches.forEach((m, i) => {
+    if (m.found || m.expense.amountCents <= 0 || !hasStoreCredit(m.expense.supplier, storeCredit)) return
+    const max = m.expense.amountCents - ROUNDING_TOLERANCE_CENTS
+    tryMatch(i, allCents.filter((c) => c < max), "store-credit")
   })
 
   const foundCount = matches.filter((m) => m.found).length

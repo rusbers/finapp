@@ -634,16 +634,19 @@ function tbcReasonsFor(gap: number | undefined, candidateCount: number, latePaye
 
 /**
  * Export the ORIGINAL expenses.csv verbatim (every column, incl. VAT and the link column
- * under its own original name) with eight columns appended: Found, TBC (TRUE for a found
- * match to confirm, empty otherwise), TBC reason, Matched account, Matched date, Matched
- * description (the bank line it matched), Matched amount (the debit's amount), Source (file + page of the matched debit). The source rows/columns are never mutated, except that a
- * source column already named like a report column (a previous report fed back in) is
- * overwritten in place rather than duplicated (see `expensesReportRows`). (The single
- * "Matched" cell is a UI-only presentation; the
- * export keeps account and date as separate columns for spreadsheet use.)
+ * under its own original name) with nine columns appended: Found, TBC (TRUE for a found
+ * match to confirm, empty otherwise), TBC reason, Days difference (signed gap from the
+ * expense date to the bank posting), Matched account, Matched date, Matched description (the
+ * bank line it matched), Matched amount (the debit's amount), Source (file + page of the
+ * matched debit).
+ * The source rows/columns are never mutated, except that a source column already named like
+ * a report column (a previous report fed back in) is overwritten in place rather than
+ * duplicated (see `expensesReportRows`). (The single "Matched" cell is a UI-only
+ * presentation; the export keeps account and date as separate columns for spreadsheet use.)
  *
- * There is deliberately NO "Days" column (user decision 2026-11-30): a date gap worth a look
- * is already flagged by TBC, whose reason states the gap in words.
+ * "Days difference" sits right BEFORE "Matched account" (user decision 2026-12-06) and is
+ * written as a PLAIN signed integer (1, 0, -4) — no "+" prefix, ASCII hyphen — so a
+ * spreadsheet reads the cell as a number. The UI's "+1" is presentation only.
  */
 export function expensesReportToCsv(report: ExpenseReport): string {
   const { header, rows } = expensesReportRows(report)
@@ -660,6 +663,7 @@ export const REPORT_COLUMNS = [
   "Found",
   "TBC",
   "TBC reason",
+  "Days difference",
   "Matched account",
   "Matched date",
   "Matched description",
@@ -668,10 +672,10 @@ export const REPORT_COLUMNS = [
 ] as const
 export type ReportColumn = (typeof REPORT_COLUMNS)[number]
 
-/** Columns earlier versions of the report appended and which are no longer produced. A
- * previous report fed back in would otherwise carry them along verbatim with stale values,
- * so they are dropped (with any Excel-numbered copy, "Days2"). */
-const RETIRED_COLUMNS = ["days"]
+/** Earlier names of a report column (lower-case). A previous report fed back in that still
+ * carries one has it overwritten in place AND renamed — "Days" was the day gap's name in
+ * reports exported before 2026-12-06. */
+const LEGACY_REPORT_NAMES: Record<string, ReportColumn> = { days: "Days difference" }
 
 /**
  * `reportIndex` gives each report column's position in `header`, for the Excel typing.
@@ -679,7 +683,8 @@ const RETIRED_COLUMNS = ["days"]
  * Re-running a PREVIOUS report: the source file may already carry the report columns
  * (e.g. the user pasted back an exported report). A source column whose name equals a
  * report column (trimmed, case-insensitive) is OVERWRITTEN in place with the fresh value,
- * never duplicated. A report-column name with a number on the end ("Found2", "Source 3"),
+ * never duplicated (an earlier name of a report column — `LEGACY_REPORT_NAMES` — counts as that
+ * column, and is renamed). A report-column name with a number on the end ("Found2", "Source 3"),
  * which Excel tables give a duplicate header, is dropped when the base name is also
  * present, so an earlier duplicate is cleaned up too. Any other column stays verbatim.
  */
@@ -690,21 +695,23 @@ export function expensesReportRows(report: ExpenseReport): {
 } {
   const originalHeader = report.matches[0]?.expense.rawHeader ?? []
   const norm = (h: string) => h.trim().toLowerCase()
-  const reportByName = new Map<string, ReportColumn>(REPORT_COLUMNS.map((c) => [c.toLowerCase(), c]))
+  const reportByName = new Map<string, ReportColumn>([
+    ...REPORT_COLUMNS.map((c): [string, ReportColumn] => [c.toLowerCase(), c]),
+    ...Object.entries(LEGACY_REPORT_NAMES),
+  ])
   const present = new Set(originalHeader.map(norm))
   // Excel's renamed duplicate of a report column: base name + digits, base also present.
   const isStaleCopy = (h: string) => {
     const m = /^(.*?)\s*\d+$/.exec(norm(h))
     return !!m && reportByName.has(m[1]) && present.has(m[1])
   }
-  const isRetired = (h: string) => RETIRED_COLUMNS.includes(norm(h).replace(/\s*\d+$/, ""))
 
   // Source columns kept (in order); a report-named one is reused for that report column.
   const kept: number[] = []
   const reportIndex = {} as Record<ReportColumn, number>
   const header: string[] = []
   originalHeader.forEach((h, i) => {
-    if (isStaleCopy(h) || isRetired(h)) return
+    if (isStaleCopy(h)) return
     const rc = reportByName.get(norm(h))
     if (rc && reportIndex[rc] !== undefined) return // the same report column twice: keep the first
     if (rc) reportIndex[rc] = header.length
@@ -728,6 +735,7 @@ export function expensesReportRows(report: ExpenseReport): {
       TBC: m.found && m.tbc ? "TRUE" : "", // only matches to confirm are marked; everything else stays blank
       "TBC reason": (m.tbcReasons ?? []).join("; "),
       "Matched account": m.matchedAccount ?? "",
+      "Days difference": m.found && m.matchedDayGap != null ? String(m.matchedDayGap) : "",
       "Matched date": m.matchedDate ?? "",
       "Matched description": m.matchedDescription ?? "",
       // The debit actually matched — differs from the expense on a rounding / partial match.

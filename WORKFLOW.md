@@ -569,19 +569,24 @@ spent on matched rows. Added to every branch's response as `expenses`; entries c
 rows (that would add a spurious "Account" column to the per-account CSV). UI: an "+ Add
 expenses" button (green "New" badge, dropped after first open; `.info-tip` tooltip) reveals the
 CSV uploader; the report table is Supplier · Category · Date ·
-Amount · Found · TBC · Matched · Bank description · Matched amount (no expense Description; Matched = account/label
+Amount · Found · TBC · Days difference · Matched · Bank description · Matched amount (no expense Description; Matched = account/label
 first, then date; Matched amount = the matched debit's amount, differs on rounding/partial matches). **Bank description makes a match reviewable without opening the PDF** —
 before it the table showed only *that* a match happened, so a coincidental same-amount debit at
 another merchant was invisible. `matchedDayGap` is SIGNED (statement date − expense date) from the
 private `dayOffset`; `daysBetween` stays ABSOLUTE because `pickBest` needs a distance while the
-report needs a direction. The day gap is NOT shown on screen (user decision 2026-11-30 — a gap
-worth attention already shows as TBC, reason in words); it is NOT in the CSV/Excel export either
-(a "Days" column in a previous report fed back in is dropped — `RETIRED_COLUMNS`).
+report needs a direction. The day gap is shown as a **Days difference** column (a "Days" column was
+removed 2026-11-30, brought back and renamed by user decision 2026-12-06) placed right BEFORE the
+matched account: on screen between TBC and Matched (signed, "+2" / "-3" — the "+" is UI-only, hint on
+the header), in the CSV/Excel between TBC reason and Matched account as a plain signed integer (a
+NUMBER cell in Excel, the only typed cell of the Expenses sheet). Blank for a not-found expense. In a
+previous report fed back in, the old "Days" column counts as Days difference — overwritten in place
+and renamed (`LEGACY_REPORT_NAMES`). The on-screen table lets its HEADERS wrap to two lines and uses
+10px side padding, so "Days difference" / "Matched amount" stay readable in their narrow columns.
 It's `table-layout: fixed`, so long Supplier/Category/Bank-description cells truncate with an
 ellipsis (full text on hover-`title`); the matched Source (file + page) is CSV-export-only, not
 shown on screen.
 **CSV export (`expensesReportToCsv`) reproduces the original expenses.csv verbatim** (all columns
-incl. VAT + the link column under its own name) and appends Found · TBC · TBC reason · Matched account · Matched date ·
+incl. VAT + the link column under its own name) and appends Found · TBC · TBC reason · Days difference · Matched account · Matched date ·
 Matched description · Matched amount · Source (TBC = a found match to double-check: bank posted before the receipt,
 >3 days after it, several possible debits, a ±5c rounding match, or a partial receipt — see `tbcReasonsFor`) — account/date stay separate columns in the export (the single
 "Matched" cell is UI-only);

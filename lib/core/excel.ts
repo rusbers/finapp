@@ -167,16 +167,30 @@ export function summarySheet(accounts: SummaryAccount[], name = "Summary"): Xlsx
 /**
  * The expense-reconciliation report: the original expenses.csv columns verbatim (as text,
  * exactly like the CSV export) plus the appended match columns. Built from the SAME rows
- * as `expensesReportToCsv` — every cell stays text, so the two exports are identical.
+ * as `expensesReportToCsv`; the only typing applied is "Days difference" → number, so the signed gap
+ * sorts and filters numerically.
  */
 export function expensesSheet(report: ExpenseReport, name = "Expenses"): XlsxSheet {
   const { header, rows, reportIndex } = expensesReportRows(report)
   // Positions come from expensesReportRows: a report column may sit in the middle when the
   // source file already carried it (a previous report fed back in).
   const reportCols = new Set<number>(Object.values(reportIndex))
+  // "Days difference" is the one typed cell: a number, so the signed gap sorts and filters numerically.
+  const daysCol = reportIndex["Days difference"]
+  const typed = rows.map((r): XlsxCell[] =>
+    r.map((cell, i) => (i === daysCol && cell !== "" ? Number(cell) : cell)),
+  )
   const wide = new Set(["TBC reason", "Matched description", "Source"])
   const columns = header.map((h, i) => ({
-    width: !reportCols.has(i) ? 18 : wide.has(h) ? 30 : h === "TBC" ? 8 : h === "Matched amount" ? 14 : 12,
+    width: !reportCols.has(i)
+      ? 18
+      : wide.has(h)
+        ? 30
+        : h === "TBC"
+          ? 8
+          : h === "Matched amount" || h === "Days difference"
+            ? 15
+            : 12,
   }))
-  return { name, rows: [header.map(bold), ...rows], columns, stickyRowsCount: 1 }
+  return { name, rows: [header.map(bold), ...typed], columns, stickyRowsCount: 1 }
 }

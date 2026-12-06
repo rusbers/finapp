@@ -127,12 +127,15 @@ export const strings = {
     amount: "Amount",
     found: "Found",
     tbc: "TBC", // a found match worth a second look (date gap / several possible debits)
+    days: "Days difference", // signed gap between the expense date and the bank posting
     matched: "Matched",
     matchedDescription: "Bank description", // the statement line the expense matched, verbatim
     matchedAmount: "Matched amount", // the matched debit's amount (differs on rounding / partial matches)
     source: "Source",
     link: "Links", // optional column HEADER (short label in the UI; export keeps the CSV's own name)
   },
+  // Hover hint on the Days header — a native title, so it isn't clipped by the cell's overflow.
+  expensesDaysHint: "Days from the expense date to the bank posting (+ = the bank posted later)",
   expensesTbcHint: "To be confirmed — hover a row for the reason",
   expenseTbc: "Yes",
   expenseFound: "found",

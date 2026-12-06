@@ -18,8 +18,9 @@ export type ChangelogEntry = {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-06",
-    title: "Full Revolut descriptions",
+    title: "Full Revolut descriptions, Days difference in the expense report",
     items: [
+      "The expense report has a Days difference column again — on screen, in the CSV and in Excel — placed just before the matched account: how many days after the expense date the bank posted the charge (+2), or before it (-3).",
       "Revolut transactions now show everything the statement prints under them — the name of the Revolut user a transfer went to or came from, the merchant's full name and city, IBAN, card, fee, and the exchange rate with the original-currency amount — joined with \" · \", so you no longer need to open the PDF to find them.",
       "Long Revolut descriptions that wrap onto a second line in the PDF are no longer cut off, and a few merchant names that were dropped entirely (e.g. \"55 BARBER SHOP\") now appear.",
     ],

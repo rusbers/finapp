@@ -1700,6 +1700,9 @@ export default function Page() {
                   <th className="num">{s.expensesColumns.amount}</th>
                   <th>{s.expensesColumns.found}</th>
                   <th title={s.expensesTbcHint}>{s.expensesColumns.tbc}</th>
+                  <th className="num" title={s.expensesDaysHint}>
+                    {s.expensesColumns.days}
+                  </th>
                   <th>{s.expensesColumns.matched}</th>
                   <th>{s.expensesColumns.matchedDescription}</th>
                   <th className="num">{s.expensesColumns.matchedAmount}</th>
@@ -1714,8 +1717,12 @@ export default function Page() {
                   const matched = m.found
                     ? `${m.matchedAccount ? `${m.matchedAccount} · ` : ""}${m.matchedDate ?? ""}`
                     : ""
-                  // No "Days" column on screen: a date gap worth attention already shows as TBC
-                  // (reason on hover). The signed day gap stays in the CSV/Excel export.
+                  // Days difference: signed, so the direction is visible at a glance (+2 = the
+                  // bank posted two days after the invoice, the normal card lag; a negative is
+                  // worth a look). Sits right before Matched (account · date), as in the export.
+                  // The "+" is UI-only — the CSV/Excel export writes a plain number.
+                  const gap = m.found ? m.matchedDayGap : undefined
+                  const gapText = gap == null ? "" : gap > 0 ? `+${gap}` : String(gap)
                   const href = expenseHref(m.expense.link)
                   return (
                     <tr key={i} className={m.found ? "" : "expense-missing"}>
@@ -1729,6 +1736,7 @@ export default function Page() {
                       <td className={m.tbc ? "expense-tbc" : ""} title={m.tbcReasons?.join("; ")}>
                         {m.tbc ? s.expenseTbc : ""}
                       </td>
+                      <td className="num">{gapText}</td>
                       <td className="date" title={matched}>
                         {matched}
                       </td>

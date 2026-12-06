@@ -145,15 +145,15 @@ check("parse: no link column -> link undefined", parsed[0].link === undefined)
     r.matches[0].matchedSourceFile === "june.pdf" && r.matches[0].matchedPage === 3,
   )
 }
-// Export shape: original CSV preserved verbatim (incl. VAT) + exactly 8 appended columns (Found … Matched amount, Source).
+// Export shape: original CSV preserved verbatim (incl. VAT) + exactly 9 appended columns (Found … Matched amount, Source).
 {
   const r = matchExpenses(parsed, [{ tx: tx("2025-12-30", 30.03, "POS CIRCLE K CLONTARF") }])
   const csv = expensesReportToCsv(r)
   const head = csv.split("\n")[0]
   check("export: preserves original VAT column", head.includes("VAT Total"))
   check(
-    "export: appends Found + TBC + TBC reason + Matched account/date/description/amount + Source (no Days)",
-    head.endsWith("Found,TBC,TBC reason,Matched account,Matched date,Matched description,Matched amount,Source") && !head.includes("Days"),
+    "export: appends Found + TBC + TBC reason + Days difference + Matched account/date/description/amount + Source",
+    head.endsWith("Found,TBC,TBC reason,Days difference,Matched account,Matched date,Matched description,Matched amount,Source"),
   )
   check("export: a certain match and a not-found both have TBC empty (no FALSE)", csv.includes(",found,,,") && !csv.includes("FALSE") && csv.includes(",not found,,,"))
   check("export: preserves a VAT value in a data row", csv.includes(",5.62,") && csv.includes(",10.38,"))
@@ -171,7 +171,7 @@ check("parse: no link column -> link undefined", parsed[0].link === undefined)
   check(
     "export: link column keeps its original name",
     head ===
-      "Supplier,Amount,Receipt URL,Found,TBC,TBC reason,Matched account,Matched date,Matched description,Matched amount,Source",
+      "Supplier,Amount,Receipt URL,Found,TBC,TBC reason,Days difference,Matched account,Matched date,Matched description,Matched amount,Source",
   )
   check("export: original link URL preserved", csv.includes("https://receipts.example/1"))
 }

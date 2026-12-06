@@ -883,23 +883,29 @@ pdfjs-dist`): for the target banks, reading the PDF's text positions (x/y) and
   uploader (a plain link-button, same as "+ Add another bank statement" — the "New" badge and
   info tooltip it once carried were removed). The **Expense
   reconciliation** result section shows a summary "X of Y found" + a
-  per-expense table (**Supplier · Category · Date · Amount · Found · TBC · Matched · Bank
+  per-expense table (**Supplier · Category · Date · Amount · Found · TBC · Days difference · Matched · Bank
   description · Matched amount** — the expense's OWN Description is dropped; **Matched shows the account/label
   FIRST, then the date**; **Matched amount** is the matched debit's amount, `ExpenseMatch.matchedAmount`,
   which differs from the expense's Amount on a rounding or partial-receipt match). **Bank description** exists to make a match reviewable WITHOUT opening
   the PDF: the table used to show only *that* something matched, so a coincidental same-amount
-  debit at a different merchant was invisible. **There is NO Days column on screen** (user decision
-  2026-11-30): a date gap worth attention already surfaces as TBC (reason on hover, e.g. "bank
-  posted 5 days after the receipt"). The signed `matchedDayGap` still exists on the match (TBC uses
-  it) but is shown NOWHERE — not on screen, not in the CSV, not in Excel. The table is
+  debit at a different merchant was invisible. **Days difference** (the signed `matchedDayGap`;
+  a "Days" column was removed 2026-11-30, brought back and renamed by user decision 2026-12-06)
+  sits **right BEFORE the matched account**: on screen between TBC and Matched ("+2" / "-3" — the
+  "+" is UI-only; header hint `expensesDaysHint`), in the CSV/Excel between TBC reason and Matched
+  account as a plain signed integer (a NUMBER cell in Excel — the only typed cell of the Expenses
+  sheet); blank for a not-found expense. A gap worth attention is still also flagged TBC (reason
+  on hover). The table is
   `table-layout: fixed` with proportional column widths, so long Supplier/Category/Bank-description
   values **truncate with an ellipsis** (full text on the cell's `title`, hover) instead of wrapping.
+  Its HEADERS, though, may wrap onto two lines ("Days / difference", "Matched / amount") and its
+  side padding is 10px instead of 16px — with 10-11 columns the narrow numeric columns are far
+  narrower than their names, which were otherwise cut to "DAY…".
   The matched debit's **Source (file + page) is NOT shown on screen** — it lives only in the CSV
   export. **CSV export (`expensesReportToCsv`) reproduces the ORIGINAL `expenses.csv` verbatim**
   — every source column in its own order, incl. all VAT columns and the link column under its
-  OWN original name — and appends **Found · TBC · TBC reason · Matched account · Matched date · Matched description ·
-  Matched amount · Source** (no Days column — see above; a stale "Days" column in a previous report fed back in is
-  dropped, `RETIRED_COLUMNS`). **TBC ("to be confirmed")** flags a FOUND match worth a second look — the bank
+  OWN original name — and appends **Found · TBC · TBC reason · Days difference · Matched account · Matched date · Matched description ·
+  Matched amount · Source** (a report column in a previous report fed back in is overwritten in place; the
+  day gap's OLD name "Days" counts as Days difference and is renamed — `LEGACY_REPORT_NAMES`). **TBC ("to be confirmed")** flags a FOUND match worth a second look — the bank
   posted before the receipt, more than `TBC_MAX_LAG_DAYS` (3) after it, the amount differs by a few cents (rounding pass), the expense is smaller than the debit (partial receipt), or several debits passed all
   rules and the closest was picked (`tbcReasonsFor` in expenses.ts; calibrated: 216/220 real matches
   post 0–3 days later → 4 flagged). TRUE for a found match to confirm, empty otherwise (no FALSE — user decision 2026-12-01); the reason is

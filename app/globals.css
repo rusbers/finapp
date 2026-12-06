@@ -774,6 +774,15 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* 10-11 columns: the base 16px side padding alone would eat a third of the row. */
+  padding-left: 10px;
+  padding-right: 10px;
+}
+/* Headers may wrap onto a second line ("Days / difference", "Matched / amount") instead of
+   being cut to "DAY…" — the narrow numeric columns are much narrower than their names. */
+.expenses-table thead th {
+  white-space: normal;
+  vertical-align: bottom;
 }
 /* Proportional widths (sum 100%). nth-child(1) overrides .files-table th:first-child:100%
    (equal specificity, declared later) so Supplier no longer eats the whole row. */
@@ -783,7 +792,7 @@ body {
 } /* Supplier */
 .expenses-table th:nth-child(2),
 .expenses-table td:nth-child(2) {
-  width: 11%;
+  width: 10%;
 } /* Category */
 .expenses-table th:nth-child(3),
 .expenses-table td:nth-child(3) {
@@ -791,32 +800,36 @@ body {
 } /* Date */
 .expenses-table th:nth-child(4),
 .expenses-table td:nth-child(4) {
-  width: 8%;
+  width: 7%;
 } /* Amount */
 .expenses-table th:nth-child(5),
 .expenses-table td:nth-child(5) {
-  width: 10%;
+  width: 9%;
 } /* Found */
 .expenses-table th:nth-child(6),
 .expenses-table td:nth-child(6) {
-  width: 6%;
+  width: 5%;
 } /* TBC */
 .expenses-table th:nth-child(7),
 .expenses-table td:nth-child(7) {
-  width: 15%;
-} /* Matched */
+  width: 10%;
+} /* Days difference */
 .expenses-table th:nth-child(8),
 .expenses-table td:nth-child(8) {
-  width: 20%;
-} /* Bank description */
+  width: 13%;
+} /* Matched */
 .expenses-table th:nth-child(9),
 .expenses-table td:nth-child(9) {
-  width: 8%;
-} /* Matched amount */
-/* Optional 10th column (Link) — only present when the CSV carries links. Inert with 9
-   columns; with 10, the widths total >100% and table-layout:fixed scales them to fit. */
+  width: 16%;
+} /* Bank description */
 .expenses-table th:nth-child(10),
 .expenses-table td:nth-child(10) {
+  width: 8%;
+} /* Matched amount */
+/* Optional 11th column (Link) — only present when the CSV carries links. Inert with 10
+   columns; with 11, the widths total >100% and table-layout:fixed scales them to fit. */
+.expenses-table th:nth-child(11),
+.expenses-table td:nth-child(11) {
   width: 8%;
 } /* Link */
 /* A found match worth a second look — the reason is on the cell's hover title. */

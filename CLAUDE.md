@@ -1057,7 +1057,12 @@ pdfjs-dist`): for the target banks, reading the PDF's text positions (x/y) and
   defaults (Wrap Text ON → tall rows, bigger font → dates as ####). The HTML therefore carries a
   `<style>` block, `td{white-space:nowrap;font-size:11pt}` (a block, not inline, so each cell's
   own style stays just the money format) — verified by the user in real Excel 2026-12-01. The
-  button carries no paste hint (it used to advise Ctrl+Shift+V; no longer needed).
+  button carries no paste hint (it used to advise Ctrl+Shift+V; no longer needed). **Constant
+  width**: the button renders all three labels (Copy to clipboard / Copied ✓ / Copy failed)
+  stacked in ONE grid cell, the inactive ones `visibility: hidden` (invisible, not announced,
+  but still taking space) — so it keeps the width of the longest label instead of shrinking
+  to "Copied ✓" after a click and growing back. No hard-coded width: it follows the font and
+  any future copy.
 - **Exports: Download by default, "Save as…" behind a ▾** (`app/save-file.ts` +
   `app/download-button.tsx`): every "Download CSV" / "Download Excel" button (transaction
   tables, per-account/consolidated tables, expenses report, workbook) is a `<DownloadButton>`

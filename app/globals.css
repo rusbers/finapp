@@ -1767,6 +1767,16 @@ td.source {
   font-family: var(--font-ui);
   cursor: pointer;
   white-space: nowrap;
+  /* Constant width: the three labels are stacked in ONE grid cell, so the button is as
+     wide as the longest; the inactive ones are hidden but keep their space. */
+  display: inline-grid;
+  justify-items: center;
+}
+.copy-button > span {
+  grid-area: 1 / 1;
+}
+.copy-button > .copy-button-ghost {
+  visibility: hidden;
 }
 .copy-button:hover {
   border-color: var(--ink-soft);

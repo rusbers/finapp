@@ -484,6 +484,9 @@ larger attempt with transfer matching + badges was reverted by the user.)
   (`td{white-space:nowrap;font-size:11pt}`) makes a **plain Ctrl+V** paste cleanly — without it
   Excel applied its HTML defaults (Wrap Text, bigger font, tall rows, dates as ####). Verified
   by the user in real Excel 2026-12-01; the button no longer advises Ctrl+Shift+V.
+  **Constant width**: all three labels (Copy to clipboard / Copied ✓ / Copy failed) are
+  always rendered, stacked in one grid cell; the inactive ones are `visibility: hidden`, so
+  the button keeps the width of the longest label instead of shrinking after a click.
 - **Exports = Download + "Save as…" (▾)**: all "Download CSV" / "Download Excel" buttons are
   `<DownloadButton>` (`app/download-button.tsx`) calling `saveFile(fileName, kind, produce,
   saveAs)` (`app/save-file.ts`). The button = classic hidden `<a download>` (file shows in the

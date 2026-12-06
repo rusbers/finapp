@@ -17,6 +17,14 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-06",
+    title: "Full Revolut descriptions",
+    items: [
+      "Revolut transactions now show everything the statement prints under them — the name of the Revolut user a transfer went to or came from, the merchant's full name and city, IBAN, card, fee, and the exchange rate with the original-currency amount — joined with \" · \", so you no longer need to open the PDF to find them.",
+      "Long Revolut descriptions that wrap onto a second line in the PDF are no longer cut off, and a few merchant names that were dropped entirely (e.g. \"55 BARBER SHOP\") now appear.",
+    ],
+  },
+  {
     date: "2026-12-01",
     title: "Clean paste into Excel",
     items: [

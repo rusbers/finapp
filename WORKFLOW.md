@@ -161,7 +161,12 @@ documented per-bank in `CLAUDE.md` (keep them there, balanced across banks).
   `referenceWidth / pageWidth` before matching (Revolut — one template is 560pt wide
   instead of ~595pt, which shifts every column outside the tolerance).
 - **Main vs sub rows by font size** — amounts come only from main rows; sub-rows
-  (fees, FX rate, references) are skipped.
+  (counterparty, reference, fee, FX rate, …) never contribute amounts. Revolut
+  appends their TEXT to the description (`main · detail · …`, `DETAIL_SEPARATOR` in
+  `lib/core/description.ts`), plus a main description's wrapped second line; anything
+  that groups or classifies rows (categorization, the merchant key, expense supplier
+  matching) must read `mainDescription(...)`, never the full text — details carry
+  per-row references/ids and place names.
 - **Amounts** — `parseAmount` handles both number formats (English `1,234.56` and
   European `1.234,56`; rightmost separator = decimal). Money tokens are recognized
   by a currency symbol (€/$/£) or a 3-letter code suffix (e.g. `RON`).
@@ -201,6 +206,14 @@ Per-bank status (specifics → `CLAUDE.md`):
   Multi-currency bundles ("Extras EUR" + "Extras GBP" in one PDF) ARE handled —
   `parseRevolutAccounts` splits pages by header currency and `extractRevolut`
   reconciles each currency separately (per-account result, like consolidated).
+  **Full descriptions**: the text of every sub-row (counterparty, reference — the
+  Revolut user's name on "Transfer to a Revolut user" —, card, fee, FX rate + the
+  original-currency amount, IBAN, transaction id) is appended as `main · detail · …`,
+  and a main description wrapped onto a second line is joined back; geometry and the
+  wrap rules are in CLAUDE.md. Amounts stay main-row-only. The main description's
+  amount filter is `isPureAmount` (whole token is an amount), not `isCurrencyToken`,
+  which dropped names like "55 BARBER SHOP". The consolidated parser does NOT do
+  this yet (its wrapped second lines, e.g. "… SINGH" + "BRAR", are still lost).
   NOT handled: the Revolut CSV/Excel export rendered as PDF (single signed Amount
   column → no-tx; a distinct format).
 - **Revolut consolidated / "Custom"** (`revolut-consolidated-parser.ts`) — a
@@ -580,8 +593,8 @@ by `expenseHref` (http(s)/www only). In the CSV export the link stays as its ori
 Additive — runs only when a CSV is uploaded, never
 touches reconciliation/parsers/the fingerprint. **Test**: `npm run test:expenses` (synthetic
 parse/match + fuzzy `nameMatches` + name-required asserts, and real case
-`statements/expenses-reconciliation/2/` = BOI×3 + Revolut → **70/109 found**; manually reviewed —
-69 correct + 1 location-word collision (Centra Artane), and it recovered real matches the old
+`statements/expenses-reconciliation/2/` = BOI×3 + Revolut → **72/109 found** (70 at the manual
+review — 69 correct + 1 location-word collision (Centra Artane)), and it recovered real matches the old
 exact-only rule got wrong). **Each numbered folder under `statements/expenses-reconciliation/` = one
 client** (statements + one `expenses.csv`). Calibration finding: exact-amount-alone gave ~72% but with
 ~6 WRONG coincidental matches (same amount, different merchant/transfer/ATM); requiring the name trades

@@ -19,13 +19,21 @@
  *
  * Hierarchy by font size:
  *   - size ≈ 8.2  → a MAIN row (one transaction)
- *   - size ≈ 4.5  → a sub-row (reference / fee / FX rate) belonging to the row above
+ *   - size ≈ 4.5  → a sub-row (counterparty / reference / card / fee / FX rate /
+ *                   IBAN / transaction id) belonging to the row above
  *
  * Key rules (learned from the real statements):
  *   1. A transaction's amounts come ONLY from its MAIN row. Sub-rows repeat the
  *      net amount in the debit column — ignore sub-row amounts.
  *   2. FX transactions keep the EUR amount on the MAIN row; the original-currency
  *      amount (e.g. "72.00 MDL") sits on a sub-row WITHOUT a € sign — ignore it.
+ *   2b. Sub-rows DO contribute TEXT: everything printed in the Description column
+ *      under a transaction is appended to its description as `main · detail · …`
+ *      (DETAIL_SEPARATOR). That is where Revolut prints WHO a transfer went to
+ *      ("Reference: To ANGELA IORDAN" under "Transfer to a Revolut user"), the
+ *      merchant's full name/city, the IBAN, the fee and the FX rate. A long
+ *      description that wraps onto a second main-size line is joined back too. This
+ *      is text only — never an amount (see `attachDetailLine`).
  *   3. Informational tail sections ("Inapoiate"/"Reverted", etc.) have NO Balance
  *      column, so their rows are skipped automatically (a transaction needs a
  *      Balance token at x1 ≈ 556). They are NOT a stop: a full-year statement can
@@ -35,6 +43,7 @@
 
 import type { StatementData, Transaction } from "./types"
 import { loadPdfjs } from "./pdf-loader"
+import { DETAIL_SEPARATOR } from "./description"
 
 // --- Column anchors (PDF points) and tolerances ---
 const X_DEBIT = 335 // money out, left-aligned (match on x0)
@@ -47,6 +56,21 @@ const REF_PAGE_WIDTH = 595
 
 const MAIN_ROW_MIN_SIZE = 7 // size >= 7 → main row; below → sub-row
 const Y_TOL = 3 // tokens within this Y distance are the same line
+/** Description column starts here (header "Descriere"/"Description" at x0 ≈ 125). */
+const X_DESC_MIN = 120
+
+// --- Detail lines (text under a transaction), measured on the real corpus ---
+/** Detail sub-rows are ~4.5pt. The footer's legal text is 6.2pt — never a detail. */
+const DETAIL_MAX_SIZE = 5.5
+/** Y step from the previous line of the same transaction: main → first sub-row
+ * ≈ 7.4pt, sub-row → sub-row ≈ 5.2pt. A bigger gap is not part of this transaction. */
+const DETAIL_MAX_GAP = 9
+/** A long main description wraps onto a second main-size line ≈ 12.4pt lower. */
+const WRAP_MAX_GAP = 14
+/** A detail line that wrapped ends at the column's right edge (x1 ≈ 317–330). A
+ * long line that did NOT wrap can still end close to it (≈ 301), so the next line
+ * must also not open a field of its own (`startsNewDetailField`). */
+const DETAIL_WRAP_X1 = 312
 
 interface Token {
   text: string
@@ -215,10 +239,24 @@ function amountAt(line: Line, anchor: number, edge: "x0" | "x1"): number | null 
   return null
 }
 
+/**
+ * Is the WHOLE token a money amount ("€5.67", "1.234,56€", "140,514.30 RON")?
+ * `isCurrencyToken` only asks "digit + currency marker anywhere", which a merchant
+ * name can satisfy too: "Mostly Just €2", "55 BARBER SHOP" (digit + 3 capitals at
+ * the end), "To MONEY BOOKS 4 YOU". Filtering descriptions with it dropped such
+ * names entirely, leaving an empty description.
+ */
+function isPureAmount(text: string): boolean {
+  return (
+    isCurrencyToken(text) &&
+    /^[-−]?\s*[€$£]?\s*[-−]?\d[\d.,\s]*\s*(?:[€$£]|[A-Z]{3})?$/.test(text)
+  )
+}
+
 /** Description = non-amount tokens at/after the description column, joined. */
 function buildDescription(line: Line): string {
   const parts = line.tokens
-    .filter((t) => t.x0 >= 120 && !isCurrencyToken(t.text))
+    .filter((t) => t.x0 >= X_DESC_MIN && !isPureAmount(t.text))
     .map((t) => t.text)
   return parts.join(" ").replace(/\s+/g, " ").trim()
 }
@@ -280,6 +318,114 @@ function expandGluedTokens(tokens: Token[]): Token[] {
     }
   }
   return out
+}
+
+// --- Detail lines: the text printed UNDER a transaction ------------------------
+
+/** The transaction that detail lines currently attach to (see `parseLines`). */
+interface DetailTarget {
+  tx: Transaction
+  main: string // the main-row description (+ its wrapped second line, if any)
+  parts: string[] // one entry per detail line, in printed order
+  lastY: number // Y of the last line that belonged to this transaction
+  lastDetailX1: number | null // right edge of the last detail line's text (wrap test)
+}
+
+// A detail text that ENDS with an amount ("Comision: 0,21€", "Fee: €0.01",
+// "Non-Revolut fee: 65.00 MAD"): the fee line. The amount Revolut prints beside it,
+// in the money column, is the transaction minus that fee — derivable, so not kept.
+const ENDS_WITH_AMOUNT_RE = /(\d\s*(?:[€$£]|[A-Z]{3})|[€$£]\s*[\d.,\s]*\d)$/
+
+/**
+ * Does this detail text open a field of its own (so it cannot be the wrapped tail
+ * of the line above)? A labelled field ("To: …", "Referință: …", "Получатель: …",
+ * "Transaction Id: …"), an FX-rate line, a bare IBAN, or a crypto line.
+ */
+function startsNewDetailField(text: string): boolean {
+  return (
+    /^\p{L}[\p{L} .'-]{0,35}:(\s|$)/u.test(text) ||
+    /=.*\bECB\b/i.test(text) ||
+    /^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(text) ||
+    /^(Purchase|Sell) of /i.test(text)
+  )
+}
+
+function composeDescription(target: DetailTarget): void {
+  target.tx.description = [target.main, ...target.parts].filter(Boolean).join(DETAIL_SEPARATOR)
+}
+
+/**
+ * Attach a sub-row's TEXT to the transaction above it. Returns false when the line
+ * is not one of that transaction's details (caller then stops attaching).
+ *
+ * - The text is every token in the Description column — INCLUDING amounts written
+ *   inside it ("Comision: 0,21€", "Cursul Revolut 1,00€ = 18,94 MDL (…)"), so
+ *   unlike `buildDescription` currency tokens are not filtered out here.
+ * - A figure the sub-row prints in a money column is the original-currency amount
+ *   (beside the FX rate, or alone under a foreign transfer: "410,00 UAH") or a
+ *   crypto quantity — kept as text, except beside a fee (see ENDS_WITH_AMOUNT_RE).
+ *   It is NEVER counted as money: amounts come only from the main row.
+ * - A long reference wraps onto the next sub-row: when the previous detail ended at
+ *   the column's right edge, this line continues it (joined with a space, not a
+ *   separator).
+ */
+function attachDetailLine(target: DetailTarget, line: Line): boolean {
+  if (line.size > DETAIL_MAX_SIZE) return false
+  if (line.y - target.lastY > DETAIL_MAX_GAP) return false
+
+  const descTokens = line.tokens.filter((t) => t.x0 >= X_DESC_MIN && t.x0 < X_DEBIT - X_TOL)
+  const moneyTokens = line.tokens.filter(
+    (t) => Math.abs(t.x0 - X_DEBIT) <= X_TOL || Math.abs(t.x0 - X_CREDIT) <= X_TOL,
+  )
+  const text = descTokens
+    .map((t) => t.text)
+    .join(" ")
+    .replace(/�/g, "") // glyphs with no Unicode mapping
+    .replace(/\s+/g, " ")
+    .trim()
+  const money = ENDS_WITH_AMOUNT_RE.test(text) ? [] : moneyTokens.map((t) => t.text)
+  const lineText = [text, ...money].filter(Boolean).join(DETAIL_SEPARATOR)
+  if (!lineText) return true // nothing readable in our columns — not a reason to stop
+
+  const continuesPrevious =
+    text !== "" &&
+    target.parts.length > 0 &&
+    target.lastDetailX1 !== null &&
+    target.lastDetailX1 >= DETAIL_WRAP_X1 &&
+    !startsNewDetailField(text)
+  if (continuesPrevious) target.parts[target.parts.length - 1] += " " + lineText
+  else target.parts.push(lineText)
+
+  target.lastDetailX1 = text ? Math.max(...descTokens.map((t) => t.x1)) : null
+  target.lastY = line.y
+  composeDescription(target)
+  return true
+}
+
+/**
+ * Join the SECOND line of a long main description ("Transfer to The Excellent
+ * Academics Ltd The Excellent" + "Academics Ltd") back onto it. Only a main-size
+ * line right under the row, before any sub-row, wholly inside the Description
+ * column and carrying no amount qualifies.
+ */
+function attachWrappedDescription(target: DetailTarget, line: Line): boolean {
+  if (target.parts.length > 0) return false
+  if (line.y - target.lastY > WRAP_MAX_GAP) return false
+  const inDescColumn = line.tokens.every(
+    (t) => t.x0 >= X_DESC_MIN && t.x1 < X_DEBIT - X_TOL && !isCurrencyToken(t.text),
+  )
+  if (!inDescColumn) return false
+  const text = line.tokens
+    .map((t) => t.text)
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim()
+  if (!text) return false
+
+  target.main = target.main ? `${target.main} ${text}` : text
+  target.lastY = line.y
+  composeDescription(target)
+  return true
 }
 
 /**
@@ -373,8 +519,9 @@ function isSeparateAccountSection(line: Line): boolean {
  *   - Savings/pockets/vault/sub-account sections are SKIPPED, not stopped at: they
  *     can sit BETWEEN two current-account periods, so extraction resumes at the next
  *     "Account transactions from …" title.
- *   - Each transaction's amounts come only from its MAIN row (size ≥ 7);
- *     sub-rows (fees, FX rates, references) are skipped.
+ *   - Each transaction's amounts come only from its MAIN row (size ≥ 7); its
+ *     sub-rows (counterparty, reference, card, fee, FX rate, …) add TEXT to the
+ *     description, never amounts.
  *   - Amounts are matched to columns by X anchor; only €/$ tokens count, so
  *     foreign-currency figures (e.g. "72.00 MDL") are ignored automatically.
  */
@@ -396,9 +543,14 @@ function parseLines(pages: PageTokens[]): StatementData {
   let currentDate = ""
   let started = false // have we passed the transaction-table header yet?
   let inSeparateAccount = false // inside a separate-account sub-statement — skip it
+  // The transaction the next detail lines belong to. Any line that is not one of
+  // its details (a header, a section title, the footer, another row) clears it, so
+  // text can only ever attach to the transaction printed directly above it.
+  let target: DetailTarget | null = null
 
   for (const { page, tokens: pageTokens } of pages) {
     const lines = groupLines(pageTokens)
+    target = null // a transaction's details never continue onto the next page
 
     for (const line of lines) {
       // A current-account section title ends any separate-account section we were
@@ -411,6 +563,7 @@ function parseLines(pages: PageTokens[]): StatementData {
       // series is self-consistent). So we SKIP these sections instead of stopping.
       if (isCurrentAccountSection(line)) {
         inSeparateAccount = false
+        target = null
         continue
       }
       // Enter a separate-account sub-statement (savings/deposits/pockets/vaults/
@@ -419,6 +572,7 @@ function parseLines(pages: PageTokens[]): StatementData {
       // — its rows have no Balance column and are skipped by `hasBalance` below.
       if (isSeparateAccountSection(line)) {
         inSeparateAccount = true
+        target = null
         continue
       }
       if (inSeparateAccount) continue
@@ -426,19 +580,33 @@ function parseLines(pages: PageTokens[]): StatementData {
       // repeats on every page, so this also re-syncs after page breaks.)
       if (isTableHeader(line)) {
         started = true
+        target = null
         continue
       }
       if (!started) continue
-      if (!line.isMain) continue // sub-rows belong to their main row; skip them
+      // Sub-rows belong to the main row above: they add TEXT to its description
+      // (counterparty, reference, FX rate, …) — their amounts are never counted.
+      if (!line.isMain) {
+        if (target && !attachDetailLine(target, line)) target = null
+        continue
+      }
 
       // Split any token that glues a description and its trailing amount (e.g. an
       // outgoing "Перевод SWIFT … 607,00€") so the amount lands in its column.
       const work: Line = { ...line, tokens: expandGluedTokens(line.tokens) }
 
       // Real transaction rows always carry a balance (x1 ≈ 556). Lines without
-      // one are stray/non-transaction main lines — skip, don't stop.
-      if (!hasBalance(work)) continue
-      if (isSummaryRow(work)) continue // per-section "Cont"/"Depunere"/"Total" summary, not a transaction
+      // one are stray/non-transaction main lines — skip, don't stop. The one
+      // exception joins the row above: the second line of a long description.
+      if (!hasBalance(work)) {
+        if (!(target && attachWrappedDescription(target, line))) target = null
+        continue
+      }
+      if (isSummaryRow(work)) {
+        // per-section "Cont"/"Depunere"/"Total" summary, not a transaction
+        target = null
+        continue
+      }
 
       const debit = amountAt(work, X_DEBIT, "x0") ?? 0
       const credit = amountAt(work, X_CREDIT, "x0") ?? 0
@@ -449,14 +617,16 @@ function parseLines(pages: PageTokens[]): StatementData {
 
       const description = buildDescription(work)
 
-      transactions.push({
+      const tx: Transaction = {
         date: currentDate,
         description,
         debit,
         credit,
         balance,
         page,
-      })
+      }
+      transactions.push(tx)
+      target = { tx, main: description, parts: [], lastY: line.y, lastDetailX1: null }
 
       if (openingBalance === null && balance !== null) {
         openingBalance = balance - credit + debit

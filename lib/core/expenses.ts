@@ -18,6 +18,18 @@ import { toCents } from "./reconciliation"
 import { csvCell } from "./verification"
 import { SUPPLIER_ALIASES, type SupplierAlias } from "./supplier-aliases"
 import { SUPPLIER_PAYMENT_TERMS, type PaymentTerm } from "./supplier-payment-terms"
+import { mainDescription } from "./description"
+
+/**
+ * The text a supplier name is matched against: the description's MAIN part only.
+ * Revolut details ("To: Pelco Artane Limited, Dublin", references, IBANs) carry
+ * place names and free text that collide with supplier names — measured on the
+ * real case: "Centra Artane" matched a Pelco debit through "Artane". The report
+ * still SHOWS the full description (`matchedDescription`).
+ */
+function matchText(tx: Transaction): string {
+  return mainDescription(tx.description)
+}
 
 /** A day window (either side) within which a debit may match an expense's date. */
 export const DEFAULT_WINDOW_DAYS = 7
@@ -442,13 +454,13 @@ function partialCandidateOk(
   const unclaimed = debitCents - expense.amountCents
   const maxAfter = term ? Math.max(TBC_MAX_LAG_DAYS, term.maxDaysAfter) : TBC_MAX_LAG_DAYS
   const aliasHit = aliases.some(
-    (a) => nameMatches(a.supplier, expense.supplier) && a.bank.some((b) => bankPhraseIn(b, tx.description)),
+    (a) => nameMatches(a.supplier, expense.supplier) && a.bank.some((b) => bankPhraseIn(b, matchText(tx))),
   )
   return (
-    !isAtmWithdrawal(tx.description) &&
+    !isAtmWithdrawal(matchText(tx)) &&
     withinRange(expense.date, tx.date, 0, maxAfter) &&
     unclaimed <= debitCents * PARTIAL_MAX_UNCLAIMED_SHARE &&
-    (brandMatches(expense.supplier, tx.description) || aliasHit)
+    (brandMatches(expense.supplier, matchText(tx)) || aliasHit)
   )
 }
 
@@ -460,7 +472,7 @@ function partialCandidateOk(
 function pickBest(expense: Expense, candidates: MatchEntry[], preferDate = false): MatchEntry {
   const tokens = supplierTokens(expense.supplier)
   const supplierMiss = (e: MatchEntry) => {
-    const desc = (e.tx.description || "").toLowerCase()
+    const desc = matchText(e.tx).toLowerCase()
     return tokens.some((w) => desc.includes(w)) ? 0 : 1
   }
   const centsOff = (e: MatchEntry) => Math.abs(toCents(e.tx.debit ?? 0) - expense.amountCents)
@@ -478,7 +490,7 @@ function pickBest(expense: Expense, candidates: MatchEntry[], preferDate = false
     if (dd !== 0) return dd
     return (
       (x.tx.date ?? "").localeCompare(y.tx.date ?? "") ||
-      (x.tx.description ?? "").localeCompare(y.tx.description ?? "")
+      matchText(x.tx).localeCompare(matchText(y.tx))
     )
   })[0]
 }
@@ -538,7 +550,7 @@ export function matchExpenses(
           (kind === "partial"
             ? partialCandidateOk(expense, e.tx, term, aliases)
             : withinRange(expense.date, e.tx.date, windowDays, daysAfter) &&
-              supplierMatches(expense.supplier, e.tx.description, aliases)),
+              supplierMatches(expense.supplier, matchText(e.tx), aliases)),
       )
     if (candidates.length === 0) return
     const best = pickBest(expense, candidates, kind === "partial")

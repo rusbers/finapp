@@ -18,6 +18,7 @@
  */
 
 import type { Transaction } from "./types"
+import { mainDescription } from "./description"
 import { categorizeWithGemini } from "./gemini"
 import { MAX_CONCURRENT_CHUNKS } from "./config"
 import { DEFAULT_PRIMARY_MODEL } from "./config"
@@ -318,9 +319,11 @@ const RULES: Rule[] = [
   ["notary", "Professional Services"],
 ]
 
-/** Layer 1: the first rule whose keyword matches the description, or null. */
+/** Layer 1: the first rule whose keyword matches the description, or null.
+ * Only the MAIN part is matched (`mainDescription`): a detail such as Revolut's
+ * "Fee: €0.10" under a grocery purchase must not make it a fee. */
 export function categorizeByRules(description: string): Category | null {
-  const lower = (description || "").toLowerCase()
+  const lower = mainDescription(description).toLowerCase()
   if (!lower) return null
   for (const [matcher, category] of RULES) {
     if (typeof matcher === "string" ? lower.includes(matcher) : matcher.test(lower)) {
@@ -334,10 +337,12 @@ export function categorizeByRules(description: string): Category | null {
  * A normalized "merchant key" used to DEDUPE descriptions for the AI and to apply a
  * result back to all matching rows. Lowercase, strip card masks, dates, reference
  * numbers and punctuation, collapse whitespace — so "VDC-LIDL IRELAND L 5" and
- * "vdc lidl ireland l" become the same key.
+ * "vdc lidl ireland l" become the same key. Built from the MAIN part only
+ * (`mainDescription`): detail parts (references, transaction ids, card numbers)
+ * differ per row and would make every key unique — no dedupe, no propagation.
  */
 export function normalizeDescription(description: string): string {
-  return (description || "")
+  return mainDescription(description)
     .toLowerCase()
     .replace(/pos\d{2}[a-z]{3}/g, " ") // POS terminal date, e.g. "pos29apr"
     .replace(/\*+\d*/g, " ") // card masks / "*1234"

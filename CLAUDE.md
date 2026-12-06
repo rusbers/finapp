@@ -325,11 +325,39 @@ pdfjs-dist`): for the target banks, reading the PDF's text positions (x/y) and
   therefore normalizes each token's X by `595 / pageWidth` — a <0.3pt no-op on the
   ~595pt statements (all 308 in the corpus) and the whole fix for the narrow one.
   Main transaction rows are font size ≥7;
-  sub-rows (fee/FX-rate/reference, size≈4.5) are skipped so amounts come only
-  from the main row. **Money tokens are recognized by a currency symbol prefix
-  (€/$/£) OR a 3-letter code suffix (e.g. "140,514.30 RON")**, so RON / other-
-  currency Revolut accounts work; foreign figures on (skipped) sub-rows like
-  "72.00 MDL" are ignored. **Both number formats** are parsed (English 1,234.56 and
+  sub-rows (size≈4.5) never contribute AMOUNTS — amounts come only from the main
+  row — but they DO contribute TEXT: **everything printed in the Description column
+  under a transaction is appended to its description** as `main · detail · …`
+  (`DETAIL_SEPARATOR` = " · ", `lib/core/description.ts`). That is the counterparty
+  (RO "Către:"/"De la:", EN "To:"/"From:", RU "Получатель:"/"Отправитель:"), the
+  reference ("Referință:"/"Reference:"/"Реквизиты:" — where Revolut prints WHO a
+  "Transfer to a Revolut user" went to; sometimes only "To Angela I", which is all the
+  PDF holds), card, fee, the FX-rate line plus the original-currency amount printed
+  beside it in the money column ("… · 732,00 UAH"; the net amount printed beside a
+  FEE line is skipped — derivable), a bare IBAN, the transaction id, crypto
+  "Purchase/Sell of X". Rules (`attachDetailLine` / `attachWrappedDescription`): a
+  detail attaches only to the transaction directly above it (Y gap ≤9pt, size ≤5.5 —
+  the 6.2pt footer legal text never attaches; any other line ends the attachment;
+  never across pages); a long main description that wraps onto a second main-size
+  line (≤14pt below, wholly in the Description column, no amount) is joined back with
+  a space; a long reference that wraps onto the next sub-row (previous line ends at
+  x1 ≥312 AND the next line does not open its own field — a "Label:", an FX-rate
+  line, a bare IBAN, a crypto line) is joined with a space, not a separator (a long
+  line that did NOT wrap can end at ≈301). **Logic that groups or classifies rows
+  reads only the MAIN part** (`mainDescription`): categorization rules and the
+  merchant key (`normalizeDescription` — AI dedupe, what is sent to the AI, UI
+  category propagation), and expense supplier matching (`matchText` in
+  `expenses.ts` — measured: the detail "To: Pelco Artane Limited" otherwise matched
+  the "Centra Artane" receipt through the place name); the expense report still SHOWS
+  the full description. Main-row amounts are kept out of the description by
+  `isPureAmount` (the WHOLE token is an amount): the looser `isCurrencyToken` (digit
+  + currency marker anywhere) dropped merchant names like "Mostly Just €2", "55
+  BARBER SHOP", "To MONEY BOOKS 4 YOU" entirely. Verified on the whole corpus (297
+  standard statements, 168k rows): every date/amount/balance/page identical, every
+  old description a prefix of the new one, reconciliation unchanged. **Money tokens
+  are recognized by a currency symbol prefix (€/$/£) OR a 3-letter code suffix (e.g.
+  "140,514.30 RON")**, so RON / other-currency Revolut accounts work; foreign figures
+  on sub-rows like "72.00 MDL" are never counted as money. **Both number formats** are parsed (English 1,234.56 and
   European 1.234,56 — rightmost separator is the decimal) and dates in RO/EN/RU,
   both orders ("10 apr. 2024", "Jun 11, 2024", "15 янв. 2024 г."). Extraction
   starts after the transaction-table header (RO "Dată Descriere … Sold" / EN "Date
@@ -893,8 +921,8 @@ pdfjs-dist`): for the target banks, reading the PDF's text positions (x/y) and
   Additive: matching runs only when an `expenses.csv` is
   uploaded; it never affects reconciliation, parsers, or the regression fingerprint. Test: `npm
   run test:expenses` (synthetic parse/match/source asserts + fuzzy `nameMatches` + name-tier asserts,
-  and a real case `statements/expenses-reconciliation/2/` = BOI×3 + Revolut, **70/109 found** (exact
-  amount + name + ≤7 days; manually reviewed — 69 correct, 1 location-word collision, and it recovered
+  and a real case `statements/expenses-reconciliation/2/` = BOI×3 + Revolut, **72/109 found** (exact
+  amount + name + ≤7 days; 70 at the manual review — 69 correct, 1 location-word collision, and it recovered
   real matches the old exact-only rule got wrong, e.g. Toolfix). **Each numbered folder under
   `statements/expenses-reconciliation/` is one client** (statements + one `expenses.csv`).
 - **Reconciled CSV / Excel re-import** (`csv-import.ts` + `app/import-file.ts`): the user can

@@ -110,6 +110,11 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         description: "Which file and page each transaction came from, so you can check it against the PDF.",
       },
       {
+        name: "Full Revolut descriptions",
+        description:
+          "For Revolut statements the description holds everything printed under the transaction — who a transfer went to or came from, the merchant's full name and city, IBAN, card, fee and exchange rate — so you rarely need to open the PDF.",
+      },
+      {
         name: "Check mode",
         description: "Tick each row as you verify it against the statement; a counter shows how many are done.",
       },
